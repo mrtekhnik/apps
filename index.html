@@ -211,7 +211,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <div id="updBar" class="hidden"><span>Доступна новая версия</span><button id="updBtn">Обновить</button></div>
 <script>
 'use strict';
-const APP_VERSION='1.12',APP_DATE='16.11.2026';
+const APP_VERSION='1.13',APP_DATE='22.11.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -466,9 +466,10 @@ $('#tabHome').onclick=()=>showTiles();
 $('#closeAll').onclick=async()=>{await closeAllTabs();render();toast('Вкладки закрыты');};
 $('#tabClose').onclick=()=>{if(activeTab)closeTab(activeTab);};
 const isAndroid=/Android/i.test(navigator.userAgent);
-function intentUrl(url){const u=new URL(url);return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(url)};end`;}
-function openInTab(a){if(isAndroid){location.href=intentUrl(a.url);return;}
-  const w=window.open(a.url,'_blank');if(!w)toast('Браузер не дал открыть вкладку');}
+// «Открыть во вкладке Chrome» невозможно: установленный лаунчер перехватывает все адреса mrtekhnik.github.io.
+// Вместо этого — скопировать адрес и вставить его в Chrome.
+async function copyAddr(a){try{await navigator.clipboard.writeText(a.url);toast('Адрес скопирован — вставьте его в адресную строку Chrome',3500);}
+  catch(e){await alertBox('Адрес приложения',a.url);}}
 // долгое нажатие ~500 мс (касание) или правая кнопка мыши — меню плитки
 let lastMenuAt=0,lpActive=false,lpSuppress=0;
 // «клик» после отпускания пальца с долгого нажатия не должен ни открыть приложение, ни закрыть только что открытое меню
@@ -485,13 +486,13 @@ function bindTile(b,id){let t=0,sx=0,sy=0,fired=false;
   b.addEventListener('click',e=>{if(fired){fired=false;e.preventDefault();return;}if(modalClose)return;const a=apps.get(id);if(a)openHere(a);});}
 async function tileMenu(id){if(modalClose)return;lastMenuAt=Date.now();const a=apps.get(id);if(!a)return;
   const ids=visibleIds(),i=ids.indexOf(id);
-  const opts=[{k:'here',l:'Открыть здесь'},{k:'tab',l:isAndroid?'Открыть во вкладке Chrome':'Открыть во вкладке браузера'},
+  const opts=[{k:'here',l:'Открыть здесь'},{k:'copy',l:'Скопировать адрес'},
     {k:'left',l:'← Переместить левее',dis:i<=0},{k:'right',l:'Переместить правее →',dis:i<0||i>=ids.length-1},{k:'hide',l:'Скрыть'}];
   if(tabs.some(t=>t.id===id))opts.splice(1,0,{k:'close',l:'Закрыть вкладку'});
   if(a.manual)opts.push({k:'del',l:'Убрать из списка'});
   const k=await choose(a.title||a.name,a.url.replace(/^https?:\/\//,''),opts);
   if(k==='close'){await closeTab(id,true);render();toast('Вкладка закрыта');return;}
-  if(k==='here')openHere(a);else if(k==='tab')openInTab(a);
+  if(k==='here')openHere(a);else if(k==='copy')copyAddr(a);
   else if(k==='left')await move(id,-1);else if(k==='right')await move(id,1);
   else if(k==='hide')await setHidden(id,true);else if(k==='del')await removeManual(id);}
 async function move(id,dir){const ids=visibleIds(),i=ids.indexOf(id),j=i+dir;if(i<0||j<0||j>=ids.length)return;
