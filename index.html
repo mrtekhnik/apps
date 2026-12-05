@@ -195,7 +195,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
     <h2>Что отправлять боту</h2><div class="card">
       <label class="chk"><input type="checkbox" id="remTimed"><span>Только задачи со временем напоминания</span></label>
       <label class="chk" style="border-top:1px solid var(--line)"><input type="checkbox" id="remFlag"><span>Только задачи с отметкой «Напоминать в Telegram»</span></label></div>
-    <p class="note">По умолчанию — все задачи с датой. Отметку «Напоминать в Telegram» ставят в самих «Задачах». Если включить обе галочки — уйдут только отмеченные задачи со временем.</p>
+    <p class="note">По умолчанию боту уходят только задачи с отметкой «Напоминать в Telegram» — её ставят в самих «Задачах». Снимите вторую галочку, чтобы уходили все задачи с датой. Если включить обе — уйдут только отмеченные задачи со временем.</p>
     <h2>Источники</h2><div class="card" id="remSrc"></div>
     <h2>Напоминания сейчас</h2><div class="card" id="remList"></div>
     <button class="btn block" id="remNow">Выгрузить сейчас</button></div>
@@ -223,7 +223,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <div id="updBar" class="hidden"><span>Доступна новая версия</span><button id="updBtn">Обновить</button></div>
 <script>
 'use strict';
-const APP_VERSION='1.16',APP_DATE='05.12.2026';
+const APP_VERSION='1.17',APP_DATE='05.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -600,7 +600,7 @@ function groupSummaries(){const gs=g=>$('#setScr .grp[data-g="'+g+'"] .gs');cons
   gs('icon').textContent=shortNow&&shortNow.length?shortNow.map(x=>{const a=[...apps.values()].find(z=>z.url===x.url);return a?a.title||a.name:x.title;}).join(', '):'Пусто';
   gs('screen').textContent='Только во вкладке браузера';
   {const st=remStatus();if(remOn()&&!syncCfg())st.err='nosync';gs('rem').textContent=!remOn()?'Выключено':st.err?(st.err==='nosync'?'Нет подключения к GitHub':st.err==='offline'?'Ждёт интернет':'Ошибка выгрузки'):st.t?`Выгружено: ${st.n} · ${fmtDate(st.t)}`:'Включено';
-    const f=[lsGet(LS.remTimed)==='1'?'со временем':'',lsGet(LS.remFlag)==='1'?'отмеченные':''].filter(Boolean);if(remOn()&&f.length)gs('rem').textContent+=' · только '+f.join(' и ');}}
+    const f=[lsGet(LS.remTimed)==='1'?'со временем':'',remFlagOn()?'отмеченные':''].filter(Boolean);if(remOn()&&f.length)gs('rem').textContent+=' · только '+f.join(' и ');}}
 function openSettings(){history.pushState({s:1},'');$('#mainScr').classList.add('hidden');$('#setScr').classList.remove('hidden');window.scrollTo(0,0);renderSettings();}
 function closeSettingsView(){$('#setScr').classList.add('hidden');$('#mainScr').classList.remove('hidden');render();}
 $('#setBack').onclick=()=>history.back();
@@ -745,6 +745,7 @@ function renderLockSet(){const q=c=>$('#setScr').querySelector(c),c=lockCfg(),on
 // Формат файла — общий договор с ботом (ТЗ бота, раздел 3): {version:1, generated, items:[{id,source,title,text,due,remindFrom,time?,open}]}
 const REM_FILE='reminders/reminders.json',SYNC_KEY='mrtekhnik.sync',REM_DAYS=60;
 const remOn=()=>lsGet(LS.rem)!=='0';
+const remFlagOn=()=>lsGet(LS.remFlag)!=='0'; // по умолчанию боту уходят только задачи с отметкой «Напоминать в Telegram»
 function syncCfg(){try{const v=JSON.parse(localStorage.getItem(SYNC_KEY)||'null');return v&&v.repo&&v.token?v:null;}catch(e){return null;}}
 const ghBase=()=>lsGet('mrtekhnik.sync.api')||'https://api.github.com';
 async function gh(cfg,path,opt={}){
@@ -775,7 +776,7 @@ const REM_NAMES={planner:'Задачи'};
 let remLast=null; // последний собранный список (для настроек)
 async function collectReminders(){const today=ymd(new Date()),lim=addDays(today,REM_DAYS),items=[],per={};
   for(const [src,fn] of Object.entries(REM_SOURCES)){let list=null;try{list=await fn();}catch(e){}
-    const onlyTimed=lsGet(LS.remTimed)==='1',onlyFlag=lsGet(LS.remFlag)==='1';
+    const onlyTimed=lsGet(LS.remTimed)==='1',onlyFlag=remFlagOn();
     const a=apps.get(src),title=(a&&(a.title||a.name))||REM_NAMES[src]||src,
       inc=(list||[]).filter(r=>r.remindFrom<=lim&&(!onlyTimed||r.time)&&(!onlyFlag||r._tg)).map(({_tg,...r})=>r);
     per[src]=list==null?null:inc.length;
@@ -808,7 +809,7 @@ function remErrText(err){return ({nosync:'Подключение к GitHub не 
   offline:'Нет связи — выгружу, когда появится интернет.',empty:'Репозиторий синхронизации пустой.',http401:'GitHub не принял токен синхронизации: проверьте его или выпустите новый.',
   http403:'У токена синхронизации нет права записи (Contents: Read and write).',http404:'Репозиторий синхронизации не найден.'})[err]||('Не удалось выгрузить ('+err+').');}
 async function renderRem(){const st=remStatus(),el=$('#setScr .remSt');$('#setRem').checked=remOn();
-  $('#remTimed').checked=lsGet(LS.remTimed)==='1';$('#remFlag').checked=lsGet(LS.remFlag)==='1';
+  $('#remTimed').checked=lsGet(LS.remTimed)==='1';$('#remFlag').checked=remFlagOn();
   remLast=null;
   el.style.color=st.err&&remOn()?'var(--danger)':'';
   if(remOn()&&!syncCfg())st.err='nosync';
@@ -829,7 +830,9 @@ async function renderRem(){const st=remStatus(),el=$('#setScr .remSt');$('#setRe
   if(r.items.length>30)l.appendChild(noneRow(`…и ещё ${r.items.length-30}`));
   groupSummaries();}
 $('#setRem').onchange=e=>{lsSet(LS.rem,e.target.checked?null:'0');if(e.target.checked){lsSet(LS.remHash,null);remSync(true);}renderRem();};
-['remTimed','remFlag'].forEach(k=>$('#'+k).onchange=e=>{lsSet(LS[k],e.target.checked?'1':null);renderRem();remSync(false);});
+$('#remTimed').onchange=e=>{lsSet(LS.remTimed,e.target.checked?'1':null);renderRem();remSync(false);};
+// «Только отмеченные» включено по умолчанию: хранится только выключение ('0')
+$('#remFlag').onchange=e=>{lsSet(LS.remFlag,e.target.checked?null:'0');renderRem();remSync(false);};
 $('#remNow').onclick=async()=>{if(!remOn()){toast('Сначала включите выгрузку');return;}toast('Выгружаю…',6000);await remSync(true);const st=remStatus();toast(st.err?remErrText(st.err):`Выгружено напоминаний: ${st.n}`,3500);};
 let remTimer=0;const remSoon=()=>{clearTimeout(remTimer);remTimer=setTimeout(()=>remSync(false),1500);};
 
