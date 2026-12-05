@@ -192,6 +192,10 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
   <div class="sec"><div class="card" style="margin-top:12px"><label class="chk"><input type="checkbox" id="setRem"><span>Выгружать напоминания для Telegram-бота</span></label></div>
     <p class="note">Лаунчер собирает напоминания из приложений и кладёт файл <b>reminders/reminders.json</b> в ваш закрытый репозиторий синхронизации. Бот читает его и присылает напоминания. Файл обновляется, когда вы открываете лаунчер или возвращаетесь к плиткам, и только если что-то изменилось. Тексты напоминаний попадут в Telegram.</p>
     <p class="txt remSt" style="margin:8px 4px"></p>
+    <h2>Что отправлять боту</h2><div class="card">
+      <label class="chk"><input type="checkbox" id="remTimed"><span>Только задачи со временем напоминания</span></label>
+      <label class="chk" style="border-top:1px solid var(--line)"><input type="checkbox" id="remFlag"><span>Только задачи с отметкой «Напоминать в Telegram»</span></label></div>
+    <p class="note">По умолчанию — все задачи с датой. Отметку «Напоминать в Telegram» ставят в самих «Задачах». Если включить обе галочки — уйдут только отмеченные задачи со временем.</p>
     <h2>Источники</h2><div class="card" id="remSrc"></div>
     <h2>Напоминания сейчас</h2><div class="card" id="remList"></div>
     <button class="btn block" id="remNow">Выгрузить сейчас</button></div>
@@ -219,13 +223,13 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <div id="updBar" class="hidden"><span>Доступна новая версия</span><button id="updBtn">Обновить</button></div>
 <script>
 'use strict';
-const APP_VERSION='1.15',APP_DATE='05.12.2026';
+const APP_VERSION='1.16',APP_DATE='05.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
 const DB_NAME='apps_launcher',ICON_CACHE='apps-icons';
 const REFRESH_MS=10*60*1000;
-const LS={rem:'apps.remOn',remHash:'apps.remHash',remSt:'apps.remSt',setOpen:'apps.setOpen',tabs:'apps.tabs',tabBar:'apps.tabBar',view:'apps.view',ver:'apps.verBadge',bk:'apps.bkRemind',bkDays:'apps.bkDays',last:'apps.last',auto:'apps.autoLast',tryAt:'apps.lastTry',okAt:'apps.lastOk',status:'apps.listStatus',opened:'apps.opened'};
+const LS={remTimed:'apps.remTimed',remFlag:'apps.remFlag',rem:'apps.remOn',remHash:'apps.remHash',remSt:'apps.remSt',setOpen:'apps.setOpen',tabs:'apps.tabs',tabBar:'apps.tabBar',view:'apps.view',ver:'apps.verBadge',bk:'apps.bkRemind',bkDays:'apps.bkDays',last:'apps.last',auto:'apps.autoLast',tryAt:'apps.lastTry',okAt:'apps.lastOk',status:'apps.listStatus',opened:'apps.opened'};
 const $=s=>document.querySelector(s);
 const lsGet=k=>{try{return localStorage.getItem(k);}catch(e){return null;}};
 const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v);}catch(e){}};
@@ -595,7 +599,8 @@ function groupSummaries(){const gs=g=>$('#setScr .grp[data-g="'+g+'"] .gs');cons
   gs('open').textContent=(tabsOn()?'Во вкладках':'Вместо плиток')+(lsGet(LS.auto)==='1'?' · кнопка «Продолжить»':'');
   gs('icon').textContent=shortNow&&shortNow.length?shortNow.map(x=>{const a=[...apps.values()].find(z=>z.url===x.url);return a?a.title||a.name:x.title;}).join(', '):'Пусто';
   gs('screen').textContent='Только во вкладке браузера';
-  {const st=remStatus();if(remOn()&&!syncCfg())st.err='nosync';gs('rem').textContent=!remOn()?'Выключено':st.err?(st.err==='nosync'?'Нет подключения к GitHub':st.err==='offline'?'Ждёт интернет':'Ошибка выгрузки'):st.t?`Выгружено: ${st.n} · ${fmtDate(st.t)}`:'Включено';}}
+  {const st=remStatus();if(remOn()&&!syncCfg())st.err='nosync';gs('rem').textContent=!remOn()?'Выключено':st.err?(st.err==='nosync'?'Нет подключения к GitHub':st.err==='offline'?'Ждёт интернет':'Ошибка выгрузки'):st.t?`Выгружено: ${st.n} · ${fmtDate(st.t)}`:'Включено';
+    const f=[lsGet(LS.remTimed)==='1'?'со временем':'',lsGet(LS.remFlag)==='1'?'отмеченные':''].filter(Boolean);if(remOn()&&f.length)gs('rem').textContent+=' · только '+f.join(' и ');}}
 function openSettings(){history.pushState({s:1},'');$('#mainScr').classList.add('hidden');$('#setScr').classList.remove('hidden');window.scrollTo(0,0);renderSettings();}
 function closeSettingsView(){$('#setScr').classList.add('hidden');$('#mainScr').classList.remove('hidden');render();}
 $('#setBack').onclick=()=>history.back();
@@ -763,13 +768,16 @@ const REM_SOURCES={
       if(it.schedule&&it.schedule.type==='times'&&due<today)due=today; // «N раз за период» — не просрочка, а «сегодня»
       const r={id:`planner:${it.id}:${it.nextDue||it.nextRemind}`,source:'planner',text:String(it.text||'').trim().slice(0,300)||'Задача',due,remindFrom:it.nextRemind};
       if(it.nextRemindAt&&/^\d\d:\d\d$/.test(it.nextRemindAt))r.time=it.nextRemindAt;
+      r._tg=it.telegram===true; // отметка «Напоминать в Telegram» (поле telegram в «Задачах»)
       out.push(r);}
     return out;})};
 const REM_NAMES={planner:'Задачи'};
 let remLast=null; // последний собранный список (для настроек)
 async function collectReminders(){const today=ymd(new Date()),lim=addDays(today,REM_DAYS),items=[],per={};
   for(const [src,fn] of Object.entries(REM_SOURCES)){let list=null;try{list=await fn();}catch(e){}
-    const a=apps.get(src),title=(a&&(a.title||a.name))||REM_NAMES[src]||src,inc=(list||[]).filter(r=>r.remindFrom<=lim);
+    const onlyTimed=lsGet(LS.remTimed)==='1',onlyFlag=lsGet(LS.remFlag)==='1';
+    const a=apps.get(src),title=(a&&(a.title||a.name))||REM_NAMES[src]||src,
+      inc=(list||[]).filter(r=>r.remindFrom<=lim&&(!onlyTimed||r.time)&&(!onlyFlag||r._tg)).map(({_tg,...r})=>r);
     per[src]=list==null?null:inc.length;
     for(const r of inc)items.push({...r,title,open:`${location.origin}/apps/?open=${encodeURIComponent(src)}`});}
   items.sort((x,y)=>(x.remindFrom+(x.time||'')).localeCompare(y.remindFrom+(y.time||''))||x.due.localeCompare(y.due)||x.id.localeCompare(y.id));
@@ -800,6 +808,8 @@ function remErrText(err){return ({nosync:'Подключение к GitHub не 
   offline:'Нет связи — выгружу, когда появится интернет.',empty:'Репозиторий синхронизации пустой.',http401:'GitHub не принял токен синхронизации: проверьте его или выпустите новый.',
   http403:'У токена синхронизации нет права записи (Contents: Read and write).',http404:'Репозиторий синхронизации не найден.'})[err]||('Не удалось выгрузить ('+err+').');}
 async function renderRem(){const st=remStatus(),el=$('#setScr .remSt');$('#setRem').checked=remOn();
+  $('#remTimed').checked=lsGet(LS.remTimed)==='1';$('#remFlag').checked=lsGet(LS.remFlag)==='1';
+  remLast=null;
   el.style.color=st.err&&remOn()?'var(--danger)':'';
   if(remOn()&&!syncCfg())st.err='nosync';
   el.style.color=st.err&&remOn()?'var(--danger)':'';
@@ -819,6 +829,7 @@ async function renderRem(){const st=remStatus(),el=$('#setScr .remSt');$('#setRe
   if(r.items.length>30)l.appendChild(noneRow(`…и ещё ${r.items.length-30}`));
   groupSummaries();}
 $('#setRem').onchange=e=>{lsSet(LS.rem,e.target.checked?null:'0');if(e.target.checked){lsSet(LS.remHash,null);remSync(true);}renderRem();};
+['remTimed','remFlag'].forEach(k=>$('#'+k).onchange=e=>{lsSet(LS[k],e.target.checked?'1':null);renderRem();remSync(false);});
 $('#remNow').onclick=async()=>{if(!remOn()){toast('Сначала включите выгрузку');return;}toast('Выгружаю…',6000);await remSync(true);const st=remStatus();toast(st.err?remErrText(st.err):`Выгружено напоминаний: ${st.n}`,3500);};
 let remTimer=0;const remSoon=()=>{clearTimeout(remTimer);remTimer=setTimeout(()=>remSync(false),1500);};
 
