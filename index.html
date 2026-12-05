@@ -223,7 +223,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <div id="updBar" class="hidden"><span>Доступна новая версия</span><button id="updBtn">Обновить</button></div>
 <script>
 'use strict';
-const APP_VERSION='1.17',APP_DATE='05.12.2026';
+const APP_VERSION='1.18',APP_DATE='05.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -768,7 +768,10 @@ const REM_SOURCES={
       let due=it.nextDue||it.nextRemind;
       if(it.schedule&&it.schedule.type==='times'&&due<today)due=today; // «N раз за период» — не просрочка, а «сегодня»
       const r={id:`planner:${it.id}:${it.nextDue||it.nextRemind}`,source:'planner',text:String(it.text||'').trim().slice(0,300)||'Задача',due,remindFrom:it.nextRemind};
-      if(it.nextRemindAt&&/^\d\d:\d\d$/.test(it.nextRemindAt))r.time=it.nextRemindAt;
+      const isT=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v),st=it.schedule&&it.schedule.time;
+      // время напоминания: посчитанное «Задачами», иначе своё время напоминания, иначе время дела
+      const tm=isT(it.nextRemindAt)?it.nextRemindAt:isT(it.remindTime)?it.remindTime:isT(st)?st:null;
+      if(tm)r.time=tm;
       r._tg=it.telegram===true; // отметка «Напоминать в Telegram» (поле telegram в «Задачах»)
       out.push(r);}
     return out;})};
