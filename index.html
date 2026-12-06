@@ -222,7 +222,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <div id="updBar" class="hidden"><span>Доступна новая версия</span><button id="updBtn">Обновить</button></div>
 <script>
 'use strict';
-const APP_VERSION='1.19',APP_DATE='06.12.2026';
+const APP_VERSION='1.20',APP_DATE='06.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -764,12 +764,19 @@ const ddmm=s=>s?`${s.slice(8,10)}.${s.slice(5,7)}`:'';
 // [{id,source,text,due,remindFrom,time?}] — только чтение данных приложения.
 const REM_SOURCES={};
 const REM_NAMES={};
+// Формат — договор с ботом: mrtekhnik/bot-reminders → FORMAT.md (version 1). Запись без id, текста или верной даты не выгружаем;
+// remindFrom по умолчанию = due; time — только «ЧЧ:ММ», иначе поля нет. Текст — нейтральный (без сумм, счетов, банков).
+const RD=/^\d{4}-\d\d-\d\d$/,RT=/^([01]\d|2[0-3]):[0-5]\d$/;
+function remNorm(r,src){if(!r||typeof r.id!=='string'||!r.id||!RD.test(r.due||''))return null;
+  const text=String(r.text||'').trim().slice(0,300);if(!text)return null;
+  const o={id:r.id,source:r.source||src,text,due:r.due,remindFrom:RD.test(r.remindFrom||'')?r.remindFrom:r.due};
+  if(RT.test(r.time||''))o.time=r.time;return o;}
 let remLast=null; // последний собранный список (для настроек)
 async function collectReminders(){const today=ymd(new Date()),lim=addDays(today,REM_DAYS),items=[],per={};
   for(const [src,fn] of Object.entries(REM_SOURCES)){let list=null;try{list=await fn();}catch(e){}
     const onlyTimed=lsGet(LS.remTimed)==='1';
     const a=apps.get(src),title=(a&&(a.title||a.name))||REM_NAMES[src]||src,
-      inc=(list||[]).filter(r=>r&&r.id&&r.remindFrom<=lim&&(!onlyTimed||r.time));
+      inc=(list||[]).map(r=>remNorm(r,src)).filter(r=>r&&r.remindFrom<=lim&&(!onlyTimed||r.time));
     per[src]=list==null?null:inc.length;
     for(const r of inc)items.push({...r,title,open:`${location.origin}/apps/?open=${encodeURIComponent(src)}`});}
   items.sort((x,y)=>(x.remindFrom+(x.time||'')).localeCompare(y.remindFrom+(y.time||''))||x.due.localeCompare(y.due)||x.id.localeCompare(y.id));
