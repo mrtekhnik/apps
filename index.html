@@ -229,7 +229,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <div id="updBar" class="hidden"><span>Доступна новая версия</span><button id="updBtn">Обновить</button></div>
 <script>
 'use strict';
-const APP_VERSION='1.22',APP_DATE='06.12.2026';
+const APP_VERSION='1.23',APP_DATE='06.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -811,7 +811,7 @@ function devShow(a){const d=devData[a.id];if(!d||!d.t)return;history.pushState({
   const p=devParse(d.t);
   if(p.head.length){const n=document.createElement('p');n.className='note';n.textContent=devClean(p.head.join(' · '));body.appendChild(n);}
   const card=document.createElement('div');card.className='card';
-  for(const sc of p.secs){const k=devKey(sc.name),det=document.createElement('details');det.className='dd';det.open=k!=='done'&&k!=='why';
+  for(const sc of p.secs){const k=devKey(sc.name),det=document.createElement('details');det.className='dd';det.open=k!=='done'&&k!=='why'&&k!=='debt';
     const sm=document.createElement('summary'),nm=document.createElement('span'),ct=document.createElement('span');nm.textContent=devClean(sc.name);ct.className='c';ct.textContent=sc.items?String(sc.items):'';
     sm.append(nm,ct);det.appendChild(sm);const bd=document.createElement('div');bd.className='bd';
     let any=false;for(const l of sc.lines){const t=l.trim();if(!t||/^([-*+]|\d+[.)])$/.test(t))continue;any=true;const e=document.createElement('div');
