@@ -229,7 +229,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <div id="updBar" class="hidden"><span>Доступна новая версия</span><button id="updBtn">Обновить</button></div>
 <script>
 'use strict';
-const APP_VERSION='1.23',APP_DATE='06.12.2026';
+const APP_VERSION='1.24',APP_DATE='06.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -785,9 +785,19 @@ function devSummary(p){const c={};for(const s of p.secs){const k=devKey(s.name);
   const a=[];if(c.ideas)a.push('идей '+c.ideas);if(c.plan)a.push('в плане '+c.plan);if(c.work)a.push('в работе '+c.work);if(c.debt)a.push('долг '+c.debt);
   return a.join(' · ')||'пока пусто';}
 const devClean=t=>t.replace(/\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\*\*|__|`/g,'').trim();
+// Закрытые репозитории (без GitHub Pages, например бот) читаются через GitHub API отдельным токеном «только чтение».
+const DEV_TOK='apps.devTok',DEV_PRIV_DEF=[{repo:'mrtekhnik/bot-reminders',title:'Бот напоминаний'}];
+let devPriv=null;
+const devTok=()=>lsGet(DEV_TOK)||'';
+const devRepoOk=r=>/^[\w.-]+\/[\w.-]+$/.test(r);
 function devList(){const self={id:'apps',title:'Мои приложения',url:location.origin+'/apps/',self:true};
-  return [self,...visibleIds().map(id=>apps.get(id)).filter(a=>{try{return new URL(a.url).origin===location.origin;}catch(e){return false;}})];}
-async function devFetch(a){let u;try{u=new URL(DEV_FILE,a.url);}catch(e){return {none:1};}
+  return [self,...visibleIds().map(id=>apps.get(id)).filter(a=>{try{return new URL(a.url).origin===location.origin;}catch(e){return false;}}),
+    ...(devPriv||[]).map(x=>({id:'gh:'+x.repo,title:x.title||x.repo,priv:x.repo}))];}
+async function devFetchPriv(a){const tok=devTok();if(!tok)return {tok:1};
+  try{const r=await fetch(`https://api.github.com/repos/${a.priv}/contents/${DEV_FILE}`,{cache:'no-store',headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github.raw'}});
+    if(r.status===401||r.status===403)return {err:1,auth:1};if(r.status===404)return {err:1,nf:1};if(!r.ok)return {err:1};
+    const t=(await r.text()).slice(0,200000);if(!/^#/m.test(t))return {none:1};return {t};}catch(e){return {err:1};}}
+async function devFetch(a){if(a.priv)return devFetchPriv(a);let u;try{u=new URL(DEV_FILE,a.url);}catch(e){return {none:1};}
   if(u.origin!==location.origin)return {none:1};
   try{const r=await fetch(u.href,{cache:'no-cache'});if(r.status===404)return {none:1};if(!r.ok)return {err:1};
     const t=(await r.text()).slice(0,200000);if(/^\s*</.test(t)||!/^#/m.test(t))return {none:1}; // страница-заглушка вместо файла
@@ -799,13 +809,36 @@ function devRender(){if(devView)return;const body=$('#devBody');body.innerHTML='
   for(const a of devList()){const d=devData[a.id]||{},p=d.t?devParse(d.t):null;
     const r=document.createElement('button');r.className='row dev'+(p?'':' no');r.dataset.id=a.id;
     r.innerHTML='<img alt=""><span class="t"><span class="n"></span><small></small></span>';
-    const im=r.querySelector('img');if(a.self)im.src='./icon-192.png';else setImg(im,a);
+    const im=r.querySelector('img');if(a.self||a.priv)im.src='./icon-192.png';else setImg(im,a);
     r.querySelector('.n').textContent=a.title||a.name;
-    r.querySelector('small').textContent=p?devSummary(p):d.none?'файла ROADMAP.md нет':'не загружалось';
-    if(p)r.onclick=()=>devShow(a);else r.disabled=true;card.appendChild(r);}
+    const need=a.priv&&!devTok();
+    r.querySelector('small').textContent=need?'закрытый репозиторий — нужен токен, нажмите':p?devSummary(p)+(d.auth?' · токен не подходит':''):
+      d.none?'файла ROADMAP.md нет':d.auth?'токен не подходит — нажмите':d.nf?'нет доступа к репозиторию или файла нет':'не загружалось';
+    if(p)r.onclick=()=>devShow(a);else if(need||d.auth||d.nf)r.onclick=devPrivMenu;else r.disabled=true;
+    if(need||(!p&&(d.auth||d.nf)))r.classList.remove('no');card.appendChild(r);}
   body.appendChild(card);
   const n2=document.createElement('p');n2.className='note';
-  n2.textContent='Файл ROADMAP.md ведёт чат каждого приложения. Здесь он только читается.';body.appendChild(n2);}
+  n2.textContent='Файл ROADMAP.md ведёт чат каждого приложения. Здесь он только читается.';body.appendChild(n2);
+  const pb=document.createElement('button');pb.className='btn block';pb.id='devPriv';pb.textContent='Закрытые репозитории…';pb.onclick=devPrivMenu;body.appendChild(pb);}
+function devAskTok(){return modal((box,close)=>{
+  box.innerHTML='<h3>Токен для чтения</h3><p class="txt"></p><input class="inp" type="password" autocomplete="off" spellcheck="false"><div class="mbtns"><button class="btn" data-a="c">Отмена</button><button class="btn pri" data-a="ok">Сохранить</button></div>';
+  box.querySelector('.txt').textContent='Нужен отдельный токен GitHub «только чтение»: Fine-grained, Repository access — только закрытые репозитории из этого списка, Permissions → Contents: Read-only. Не используйте токен синхронизации. Токен хранится только на этом устройстве.';
+  const inp=box.querySelector('.inp');box.querySelector('[data-a=c]').onclick=()=>close(null);box.querySelector('[data-a=ok]').onclick=()=>close(inp.value.trim());
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();close(inp.value.trim());}});setTimeout(()=>inp.focus(),50);});}
+const devPrivSave=()=>tx('meta','readwrite',t=>t.objectStore('meta').put({k:'devPriv',v:devPriv})).catch(()=>{});
+async function devPrivMenu(){const has=!!devTok();
+  const k=await choose('Закрытые репозитории','Репозитории без сайта на GitHub Pages: ROADMAP.md читается через GitHub по токену «только чтение».',
+    [{k:'tok',l:has?'Заменить токен':'Ввести токен'},...(has?[{k:'deltok',l:'Удалить токен с устройства'}]:[]),{k:'add',l:'Добавить репозиторий'},
+     ...(devPriv||[]).map((x,i)=>({k:'rm'+i,l:'Убрать: '+(x.title||x.repo)}))]);
+  if(k==='tok'){const t=await devAskTok();if(t){lsSet(DEV_TOK,t);devRender();devRefresh();}}
+  else if(k==='deltok'){lsSet(DEV_TOK,null);for(const x of devPriv||[])delete devData['gh:'+x.repo];await devSave();devRender();toast('Токен удалён');}
+  else if(k==='add'){const v=await askText('Закрытый репозиторий','Владелец/имя, например mrtekhnik/bot-reminders','mrtekhnik/…');
+    const r=String(v||'').trim().replace(/^https?:\/\/github\.com\//,'').replace(/\/+$/,'');if(!r)return;
+    if(!devRepoOk(r)){alertBox('Не тот формат','Нужно владелец/имя, например mrtekhnik/bot-reminders');return;}
+    if((devPriv||[]).some(x=>x.repo.toLowerCase()===r.toLowerCase())){toast('Уже в списке');return;}
+    devPriv=[...(devPriv||[]),{repo:r,title:r.split('/')[1]}];await devPrivSave();devRender();devRefresh();}
+  else if(k&&k.startsWith('rm')){const i=+k.slice(2),x=devPriv[i];if(!x)return;devPriv=devPriv.filter((_,j)=>j!==i);delete devData['gh:'+x.repo];
+    await devPrivSave();await devSave();devRender();}}
 function devShow(a){const d=devData[a.id];if(!d||!d.t)return;history.pushState({d:2},'');devView=a.id;
   $('#devTitle').textContent=a.title||a.name;const body=$('#devBody');body.innerHTML='';window.scrollTo(0,0);
   const p=devParse(d.t);
@@ -828,13 +861,15 @@ async function devRefresh(){if(devBusy)return;devBusy=true;
   try{if(!navigator.onLine){devNoteT=Object.keys(devData).length?'Нет сети — показаны сохранённые данные':'Нет сети';devRender();return;}
     devNoteT='Загружаю…';devRender();let fail=0;
     await Promise.all(devList().map(async a=>{const r=await devFetch(a);
-      if(r.t!==undefined)devData[a.id]={t:r.t,at:Date.now()};else if(r.none)devData[a.id]={none:1,at:Date.now()};else fail++;}));
+      if(r.t!==undefined)devData[a.id]={t:r.t,at:Date.now()};else if(r.none)devData[a.id]={none:1,at:Date.now()};
+      else if(r.tok){}else{if(r.auth||r.nf)devData[a.id]={...(devData[a.id]||{}),auth:r.auth?1:0,nf:r.nf?1:0};fail++;}}));
     await devSave();devNoteT=fail?`Не удалось загрузить: ${fail} (показаны сохранённые)`:'Обновлено '+fmtDate(Date.now());devRender();
     if(devView&&!(devData[devView]&&devData[devView].t)){history.back();}}
   finally{devBusy=false;}}
 async function openDev(){history.pushState({d:1},'');$('#mainScr').classList.add('hidden');$('#devScr').classList.remove('hidden');window.scrollTo(0,0);
   devView=null;$('#devTitle').textContent='Развитие';devNoteT='';
-  if(!devLoaded){devLoaded=true;try{const m=await tx('meta','readonly',t=>t.objectStore('meta').get('dev'));devData=(m&&m.v)||{};}catch(e){devData={};}}
+  if(!devLoaded){devLoaded=true;try{const m=await tx('meta','readonly',t=>t.objectStore('meta').get('dev'));devData=(m&&m.v)||{};}catch(e){devData={};}
+    try{const m=await tx('meta','readonly',t=>t.objectStore('meta').get('devPriv'));devPriv=m&&Array.isArray(m.v)?m.v:DEV_PRIV_DEF.slice();}catch(e){devPriv=DEV_PRIV_DEF.slice();}}
   devRender();devRefresh();}
 function closeDevView(){$('#devScr').classList.add('hidden');$('#mainScr').classList.remove('hidden');devView=null;render();}
 $('#devBack').onclick=()=>history.back();
