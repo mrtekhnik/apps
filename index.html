@@ -35,6 +35,15 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 .tile .upd{color:var(--accent);font-weight:600}
 .tile .bk{color:#b45f00}
 .tile .sy{color:var(--danger)}
+.row.dev{width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;cursor:pointer}
+.row.dev .t{white-space:normal}.row.dev small{display:block;color:var(--muted);font-size:12px}
+.row.dev.no .t{color:var(--muted)}
+.dd{border-top:1px solid var(--line)}.dd:first-child{border-top:0}
+.dd summary{padding:12px 10px;font-weight:600;cursor:pointer;display:flex;gap:8px;justify-content:space-between}
+.dd summary .c{color:var(--muted);font-weight:400}
+.dd .li{padding:4px 10px 4px 24px;text-indent:-12px}.dd .li:before{content:'• '}
+.dd .p{padding:4px 10px;color:var(--muted)}.dd .h{padding:6px 10px 2px;font-weight:600}
+.dd .bd{padding:0 0 10px}
 #grid.v-l{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
 #grid.v-l .tile .ico{width:76px;height:76px;border-radius:18px}
 #grid.v-l .tile .nm{font-size:14px}
@@ -149,6 +158,10 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
   <div id="grid"></div>
   <div id="emptyMsg" class="empty hidden"></div>
 </div>
+<div id="devScr" class="hidden">
+  <header class="top"><button class="ibtn" id="devBack" data-ic="back" aria-label="Назад"></button><h1 id="devTitle">Развитие</h1></header>
+  <div id="devBody" class="sec" style="margin:0 8px"></div>
+</div>
 <div id="setScr" class="hidden">
   <header class="top"><button class="ibtn" id="setBack" data-ic="back" aria-label="Назад"></button><h1>Настройки</h1></header>
   <div class="grp" data-g="lock"><button class="gh" aria-expanded="false"><span class="gtt"><span class="gt">Защита</span><span class="gs"></span></span><span class="gch" data-ic="chev"></span></button><div class="gb">
@@ -216,7 +229,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <div id="updBar" class="hidden"><span>Доступна новая версия</span><button id="updBtn">Обновить</button></div>
 <script>
 'use strict';
-const APP_VERSION='1.21',APP_DATE='06.12.2026';
+const APP_VERSION='1.22',APP_DATE='06.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -629,7 +642,8 @@ window.addEventListener('popstate',()=>{
   if(appLocked){tabEntry=!!(history.state&&history.state.tab);return;}
   if(afterBack){const f=afterBack;afterBack=null;f();return;}
   if(modalClose){modalClose(null,true);return;}
-  const onTab=!!(history.state&&history.state.tab);if(!onTab&&!(history.state&&history.state.s))tabEntry=false;
+  const onTab=!!(history.state&&history.state.tab);if(!onTab&&!(history.state&&(history.state.s||history.state.d)))tabEntry=false;
+  if(!$('#devScr').classList.contains('hidden')){if(history.state&&history.state.d){devShowList();return;}closeDevView();return;}
   if(!$('#setScr').classList.contains('hidden')){closeSettingsView();return;}
   // «Назад» с главного экрана приложения во вкладке — к плиткам; вкладка остаётся открытой
   if(tabView()&&!onTab)showTiles();});
@@ -753,6 +767,78 @@ function renderLockSet(){const q=c=>$('#setScr').querySelector(c),c=lockCfg(),on
   q('.zid').querySelectorAll('button').forEach(b=>b.onclick=()=>{const c=lockCfg();if(!c)return;c.idle=+b.dataset.i;saveLock(c);markAct();renderLockSet();});
   q('.zlk').onclick=()=>lockNow();}
 
+/* ---------- «Развитие»: ROADMAP.md приложений (только чтение) ---------- */
+// Файл ROADMAP.md лежит в корне репозитория каждого приложения (публикуется вместе с ним на GitHub Pages) — читаем с того же сайта.
+// Разделы: Идеи, Решено делать, В работе, Сделано, Технический долг, Решения и почему. Тексты запоминаются на устройстве (работает без сети).
+const DEV_FILE='ROADMAP.md';
+const DEV_KEYS=[['ideas',/^идеи/i],['plan',/^решено/i],['work',/^в работе/i],['done',/^сделано/i],['debt',/^(технический|тех\.?)\s*долг/i],['why',/^решени/i]];
+const devKey=n=>{const m=DEV_KEYS.find(k=>k[1].test(String(n).trim()));return m?m[0]:'';};
+let devData={},devLoaded=false,devView=null,devBusy=false,devNoteT='';
+function devParse(text){const head=[],secs=[];let cur=null,title='';
+  for(const raw of String(text).split(/\r?\n/)){const l=raw.replace(/\s+$/,'');
+    if(/^##\s+/.test(l)){cur={name:l.replace(/^##\s+/,'').trim(),lines:[],items:0};secs.push(cur);continue;}
+    if(/^#\s+/.test(l)){title=title||l.replace(/^#\s+/,'').trim();continue;}
+    if(!cur){if(l.trim())head.push(l.trim());continue;}
+    cur.lines.push(l);if(/^([-*+]|\d+[.)])\s+\S/.test(l))cur.items++;}
+  return {title,head,secs};}
+function devSummary(p){const c={};for(const s of p.secs){const k=devKey(s.name);if(k)c[k]=(c[k]||0)+s.items;}
+  const a=[];if(c.ideas)a.push('идей '+c.ideas);if(c.plan)a.push('в плане '+c.plan);if(c.work)a.push('в работе '+c.work);if(c.debt)a.push('долг '+c.debt);
+  return a.join(' · ')||'пока пусто';}
+const devClean=t=>t.replace(/\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\*\*|__|`/g,'').trim();
+function devList(){const self={id:'apps',title:'Мои приложения',url:location.origin+'/apps/',self:true};
+  return [self,...visibleIds().map(id=>apps.get(id)).filter(a=>{try{return new URL(a.url).origin===location.origin;}catch(e){return false;}})];}
+async function devFetch(a){let u;try{u=new URL(DEV_FILE,a.url);}catch(e){return {none:1};}
+  if(u.origin!==location.origin)return {none:1};
+  try{const r=await fetch(u.href,{cache:'no-cache'});if(r.status===404)return {none:1};if(!r.ok)return {err:1};
+    const t=(await r.text()).slice(0,200000);if(/^\s*</.test(t)||!/^#/m.test(t))return {none:1}; // страница-заглушка вместо файла
+    return {t};}catch(e){return {err:1};}}
+const devSave=()=>tx('meta','readwrite',t=>t.objectStore('meta').put({k:'dev',v:devData})).catch(()=>{});
+function devRender(){if(devView)return;const body=$('#devBody');body.innerHTML='';
+  const note=document.createElement('p');note.className='note';note.id='devNote';note.textContent=devNoteT;body.appendChild(note);
+  const card=document.createElement('div');card.className='card';
+  for(const a of devList()){const d=devData[a.id]||{},p=d.t?devParse(d.t):null;
+    const r=document.createElement('button');r.className='row dev'+(p?'':' no');r.dataset.id=a.id;
+    r.innerHTML='<img alt=""><span class="t"><span class="n"></span><small></small></span>';
+    const im=r.querySelector('img');if(a.self)im.src='./icon-192.png';else setImg(im,a);
+    r.querySelector('.n').textContent=a.title||a.name;
+    r.querySelector('small').textContent=p?devSummary(p):d.none?'файла ROADMAP.md нет':'не загружалось';
+    if(p)r.onclick=()=>devShow(a);else r.disabled=true;card.appendChild(r);}
+  body.appendChild(card);
+  const n2=document.createElement('p');n2.className='note';
+  n2.textContent='Файл ROADMAP.md ведёт чат каждого приложения. Здесь он только читается.';body.appendChild(n2);}
+function devShow(a){const d=devData[a.id];if(!d||!d.t)return;history.pushState({d:2},'');devView=a.id;
+  $('#devTitle').textContent=a.title||a.name;const body=$('#devBody');body.innerHTML='';window.scrollTo(0,0);
+  const p=devParse(d.t);
+  if(p.head.length){const n=document.createElement('p');n.className='note';n.textContent=devClean(p.head.join(' · '));body.appendChild(n);}
+  const card=document.createElement('div');card.className='card';
+  for(const sc of p.secs){const k=devKey(sc.name),det=document.createElement('details');det.className='dd';det.open=k!=='done'&&k!=='why';
+    const sm=document.createElement('summary'),nm=document.createElement('span'),ct=document.createElement('span');nm.textContent=devClean(sc.name);ct.className='c';ct.textContent=sc.items?String(sc.items):'';
+    sm.append(nm,ct);det.appendChild(sm);const bd=document.createElement('div');bd.className='bd';
+    let any=false;for(const l of sc.lines){const t=l.trim();if(!t||/^([-*+]|\d+[.)])$/.test(t))continue;any=true;const e=document.createElement('div');
+      if(/^([-*+]|\d+[.)])\s+/.test(l)){e.className='li';e.textContent=devClean(l.replace(/^([-*+]|\d+[.)])\s+/,''));}
+      else if(/^#{3,}\s+/.test(t)){e.className='h';e.textContent=devClean(t.replace(/^#+\s+/,''));}
+      else if(/^\s+([-*+]|\d+[.)])\s+/.test(l)){e.className='li';e.style.paddingLeft='40px';e.textContent=devClean(t.replace(/^([-*+]|\d+[.)])\s+/,''));}
+      else{e.className='p';e.textContent=devClean(t);}bd.appendChild(e);}
+    if(!any){const e=document.createElement('div');e.className='p';e.textContent='Пусто';bd.appendChild(e);}
+    det.appendChild(bd);card.appendChild(det);}
+  body.appendChild(card);
+  const n2=document.createElement('p');n2.className='note';n2.textContent='Загружено в лаунчер: '+fmtDate(d.at);body.appendChild(n2);}
+function devShowList(){devView=null;$('#devTitle').textContent='Развитие';devRender();window.scrollTo(0,0);}
+async function devRefresh(){if(devBusy)return;devBusy=true;
+  try{if(!navigator.onLine){devNoteT=Object.keys(devData).length?'Нет сети — показаны сохранённые данные':'Нет сети';devRender();return;}
+    devNoteT='Загружаю…';devRender();let fail=0;
+    await Promise.all(devList().map(async a=>{const r=await devFetch(a);
+      if(r.t!==undefined)devData[a.id]={t:r.t,at:Date.now()};else if(r.none)devData[a.id]={none:1,at:Date.now()};else fail++;}));
+    await devSave();devNoteT=fail?`Не удалось загрузить: ${fail} (показаны сохранённые)`:'Обновлено '+fmtDate(Date.now());devRender();
+    if(devView&&!(devData[devView]&&devData[devView].t)){history.back();}}
+  finally{devBusy=false;}}
+async function openDev(){history.pushState({d:1},'');$('#mainScr').classList.add('hidden');$('#devScr').classList.remove('hidden');window.scrollTo(0,0);
+  devView=null;$('#devTitle').textContent='Развитие';devNoteT='';
+  if(!devLoaded){devLoaded=true;try{const m=await tx('meta','readonly',t=>t.objectStore('meta').get('dev'));devData=(m&&m.v)||{};}catch(e){devData={};}}
+  devRender();devRefresh();}
+function closeDevView(){$('#devScr').classList.add('hidden');$('#mainScr').classList.remove('hidden');devView=null;render();}
+$('#devBack').onclick=()=>history.back();
+
 /* ---------- хранилище: сколько занимает каждое приложение ---------- */
 function sizeOf(v,depth){depth=depth||0;if(v==null)return 8;const t=typeof v;if(t==='string')return v.length*2;if(t!=='object')return 8;
   if(v instanceof Blob)return v.size;if(v instanceof ArrayBuffer)return v.byteLength;if(ArrayBuffer.isView(v))return v.byteLength;if(depth>40)return 8;
@@ -784,9 +870,9 @@ function showStorage(){modal((box,close)=>{box.innerHTML='<h3>Хранилище
 
 /* ---------- меню ---------- */
 $('#menuBtn').onclick=async()=>{
-  const k=await choose('Меню','',[...(fsCan()?[{k:'fs',l:fsOn()?'Выйти из полноэкранного режима':'На весь экран'}]:[]),{k:'rf',l:'Обновить список'},{k:'add',l:'Добавить вручную'},{k:'st',l:'Настройки'},{k:'stor',l:'Хранилище'},{k:'up',l:'Проверить обновления'},...(lockCfg()?[{k:'lock',l:'Заблокировать сейчас (Alt+L)'}]:[])],
+  const k=await choose('Меню','',[...(fsCan()?[{k:'fs',l:fsOn()?'Выйти из полноэкранного режима':'На весь экран'}]:[]),{k:'rf',l:'Обновить список'},{k:'add',l:'Добавить вручную'},{k:'st',l:'Настройки'},{k:'stor',l:'Хранилище'},{k:'dev',l:'Развитие приложений'},{k:'up',l:'Проверить обновления'},...(lockCfg()?[{k:'lock',l:'Заблокировать сейчас (Alt+L)'}]:[])],
     `Версия ${APP_VERSION} от ${APP_DATE}<br>${statusLine()}`);
-  if(k==='fs')toggleFull();else if(k==='rf')refreshList(true);else if(k==='add')addManual();else if(k==='st')openSettings();else if(k==='stor')showStorage();else if(k==='lock')lockNow();else if(k==='up')checkUpdate();};
+  if(k==='fs')toggleFull();else if(k==='rf')refreshList(true);else if(k==='add')addManual();else if(k==='st')openSettings();else if(k==='stor')showStorage();else if(k==='dev')openDev();else if(k==='lock')lockNow();else if(k==='up')checkUpdate();};
 
 window.addEventListener('online',()=>{render();maybeRefresh();});
 window.addEventListener('offline',()=>render());
