@@ -234,7 +234,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <div id="updBar" class="hidden"><span>Доступна новая версия</span><button id="updBtn">Обновить</button></div>
 <script>
 'use strict';
-const APP_VERSION='1.25',APP_DATE='06.12.2026';
+const APP_VERSION='1.26',APP_DATE='06.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -470,7 +470,15 @@ function openHere(a){lsSet(LS.last,a.url);noteOpen(a.id);
 /* ---------- вкладки: каждое открытое приложение живёт в своей рамке и не перезагружается ---------- */
 const MAX_TABS=4;
 const tabsOn=()=>lsGet(LS.tabs)!=='0';
-let tabs=[],activeTab=null,tabEntry=false;
+let tabs=[],activeTab=null,tabEntry=false,fwTab=0;
+// Запись истории «вкладка». Если её уже снимали «Назад» и она осталась впереди — возвращаемся на неё (forward),
+// а не создаём новую: новая pushState отрезала бы записи открытого приложения (окна во фрейме), и на Android
+// системная «Назад» после этого проскакивала их сразу к плиткам (журнал 07.12.2026).
+function enterTabEntry(){if(tabEntry)return;tabEntry=true;
+  try{const n=window.navigation;if(n&&n.canGoForward&&n.currentEntry){const nx=n.entries()[n.currentEntry.index+1];
+    if(nx&&nx.sameDocument&&nx.url===n.currentEntry.url){const my=fwTab=Date.now();dbg('лаунчер','вкладка: forward на прежнюю запись');history.forward();
+      setTimeout(()=>{if(fwTab===my){fwTab=0;history.pushState({tab:1},'');}},700);return;}}}catch(e){}
+  history.pushState({tab:1},'');}
 const tabView=()=>!$('#tabScr').classList.contains('hidden');
 async function openTab(a){let t=tabs.find(x=>x.id===a.id);
   if(!t){if(tabs.length>=MAX_TABS){const old=tabs.slice().sort((x,y)=>x.used-y.used)[0];const oa=apps.get(old.id);await closeTab(old.id,true);
@@ -482,7 +490,7 @@ async function openTab(a){let t=tabs.find(x=>x.id===a.id);
 function showTab(id){const t=tabs.find(x=>x.id===id);if(!t)return;activeTab=id;t.used=Date.now();
   for(const x of tabs)x.frame.classList.toggle('off',x.id!==id);
   $('#mainScr').classList.add('hidden');$('#setScr').classList.add('hidden');$('#tabScr').classList.remove('hidden');renderTabBar();
-  if(!tabEntry){history.pushState({tab:1},'');tabEntry=true;}
+  enterTabEntry();
   const a=apps.get(id);if(a)lsSet(LS.last,a.url);
   try{t.frame.focus();t.frame.contentWindow.focus();}catch(e){}}
 function showTiles(){dbg('лаунчер','showTiles() — показ плиток',null,activeTab?'вкладка '+activeTab:'');$('#tabScr').classList.add('hidden');$('#mainScr').classList.remove('hidden');activeTab=null;render();}
@@ -646,6 +654,7 @@ document.querySelectorAll('#setSyDays button').forEach(b=>b.onclick=()=>{lsSet(L
 document.querySelectorAll('#setBkDays button').forEach(b=>b.onclick=()=>{lsSet(LS.bkDays,b.dataset.d==='14'?null:b.dataset.d);renderSettings();});
 $('#setFs').onclick=async()=>{await toggleFull();renderSettings();};
 window.addEventListener('popstate',()=>{
+  if(fwTab){fwTab=0;if(!(history.state&&history.state.tab))history.replaceState({tab:1},'');tabEntry=true;return;}
   if(appLocked){tabEntry=!!(history.state&&history.state.tab);return;}
   if(afterBack){const f=afterBack;afterBack=null;f();return;}
   if(modalClose){modalClose(null,true);return;}
