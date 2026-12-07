@@ -189,11 +189,11 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
     <label class="chk" style="border-top:1px solid var(--line)"><input type="checkbox" id="setBk"><span>Напоминание о резервной копии</span></label></div>
     <div id="setBkBox"><p class="note">Напоминать, если копии ещё не было или последняя копия (или синхронизация) старше:</p>
     <div class="seg" id="setBkDays"><button data-d="7">7 дней</button><button data-d="14">14 дней</button><button data-d="30">30 дней</button></div>
-    <p class="note">Учитываются приложения с резервной копией: Размеры на фото, Мои шаблоны, Моя техническая база, Личные накопления, Учёт квартиры. Данные приложений только читаются.</p></div>
+    <p class="note">Для каких приложений показывать (только на этом устройстве):</p><div class="card" id="setBkApps"></div></div>
     <div class="card"><label class="chk"><input type="checkbox" id="setSy"><span>«Синхронизация не проходит»</span></label></div>
     <div id="setSyBox"><p class="note">Метка появляется, если приложение открывали после последней удачной синхронизации, а она была больше чем:</p>
     <div class="seg" id="setSyDays"><button data-d="1">1 день</button><button data-d="3">3 дня</button><button data-d="7">7 дней</button></div>
-    <p class="note">Считается по этому устройству. Учитываются приложения с синхронизацией через GitHub: Задачи, Размеры на фото, Мои шаблоны, Моя техническая база, Личные накопления, Учёт квартиры. Если синхронизация в приложении не подключена — метки нет. Метка исчезает сама, как только синхронизация пройдёт.</p></div></div>
+    <p class="note">Считается по этому устройству; если синхронизация в приложении не подключена — метки нет, исчезает сама после удачной синхронизации. Для каких приложений показывать:</p><div class="card" id="setSyApps"></div></div></div>
   <div class="sec"><h2>Скрытые приложения</h2><div class="card" id="setHidden"></div></div>
   <div class="sec"><h2>Добавленные вручную</h2><div class="card" id="setManual"></div>
     <button class="btn block" id="setAdd">Добавить вручную</button></div>
@@ -234,13 +234,13 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <div id="updBar" class="hidden"><span>Доступна новая версия</span><button id="updBtn">Обновить</button></div>
 <script>
 'use strict';
-const APP_VERSION='1.26',APP_DATE='06.12.2026';
+const APP_VERSION='1.27',APP_DATE='06.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
 const DB_NAME='apps_launcher',ICON_CACHE='apps-icons';
 const REFRESH_MS=10*60*1000;
-const LS={syncMk:'apps.syncMark',syncDays:'apps.syncDays',openAt:'apps.openAt',setOpen:'apps.setOpen',tabs:'apps.tabs',tabBar:'apps.tabBar',view:'apps.view',ver:'apps.verBadge',bk:'apps.bkRemind',bkDays:'apps.bkDays',last:'apps.last',auto:'apps.autoLast',tryAt:'apps.lastTry',okAt:'apps.lastOk',status:'apps.listStatus',opened:'apps.opened'};
+const LS={bkOff:'apps.bkOff',syOff:'apps.syOff',syncMk:'apps.syncMark',syncDays:'apps.syncDays',openAt:'apps.openAt',setOpen:'apps.setOpen',tabs:'apps.tabs',tabBar:'apps.tabBar',view:'apps.view',ver:'apps.verBadge',bk:'apps.bkRemind',bkDays:'apps.bkDays',last:'apps.last',auto:'apps.autoLast',tryAt:'apps.lastTry',okAt:'apps.lastOk',status:'apps.listStatus',opened:'apps.opened'};
 // выгрузка напоминаний для бота убрана в 1.21 (каждое приложение пишет свой файл само) — стираем её настройки
 try{['apps.remFlag','apps.remTimed','apps.remOn','apps.remHash','apps.remSt'].forEach(k=>localStorage.removeItem(k));}catch(e){}
 const $=s=>document.querySelector(s);
@@ -433,14 +433,22 @@ async function syncMark(a){try{const ls=await lastSyncOf(a);if(!ls)return null;
   if(r.f<=ls){r.f=r.l;lsSet(LS.openAt,JSON.stringify(m));}                     // первое открытие после неё — не раньше последнего
   const now=Date.now(),d=Math.floor((now-ls)/864e5),lim=+lsGet(LS.syncDays)||3;
   return now-r.f>=6e5&&d>=lim?`синхр. ${d} дн. назад`:null;}catch(e){return null;}}
+// выбор приложений для меток копии/синхронизации — список выключенных, на этом устройстве
+const offSet=k=>{try{const v=JSON.parse(lsGet(k)||'[]');return new Set(Array.isArray(v)?v:[]);}catch(e){return new Set();}};
+function markApps(box,key,has){const el=$(box);el.innerHTML='';const off=offSet(key);
+  const list=order.filter(id=>apps.has(id)&&ADAPT[id]&&has(ADAPT[id]));
+  if(!list.length){el.innerHTML='<p class="note" style="margin:10px">Приложений с этой меткой пока нет</p>';return;}
+  list.forEach((id,i)=>{const a=apps.get(id),l=document.createElement('label');l.className='chk';if(i)l.style.borderTop='1px solid var(--line)';
+    l.innerHTML='<input type="checkbox"><span></span>';l.querySelector('span').textContent=a.title||a.name;const c=l.querySelector('input');c.dataset.id=id;c.checked=!off.has(id);
+    c.onchange=()=>{const o=offSet(key);if(c.checked)o.delete(id);else o.add(id);lsSet(key,o.size?JSON.stringify([...o]):null);};el.appendChild(l);});}
 let decoSeq=0;
 async function decorate(){const seq=++decoSeq,wantV=lsGet(LS.ver)!=='0',wantB=lsGet(LS.bk)!=='0',wantS=lsGet(LS.syncMk)!=='0';if(!wantV&&!wantB&&!wantS)return;
   const map=wantV?await appCaches():null;
   for(const b of document.querySelectorAll('#grid .tile')){if(seq!==decoSeq)return;const a=apps.get(b.dataset.id);if(!a)continue;const tx_=b.querySelector('.tx');
     b.querySelectorAll('.upd,.bk,.sy').forEach(x=>x.remove());
     if(wantV&&hasNewVer(a,map))addMk(tx_,'upd','новая версия');
-    if(wantB){const m=await bkMark(a);if(seq!==decoSeq)return;if(m)addMk(tx_,'bk',m);}
-    if(wantS){const m=await syncMark(a);if(seq!==decoSeq)return;if(m)addMk(tx_,'sy',m);}}}
+    if(wantB&&!offSet(LS.bkOff).has(a.id)){const m=await bkMark(a);if(seq!==decoSeq)return;if(m)addMk(tx_,'bk',m);}
+    if(wantS&&!offSet(LS.syOff).has(a.id)){const m=await syncMark(a);if(seq!==decoSeq)return;if(m)addMk(tx_,'sy',m);}}}
 function addMk(el,cls,t){const o=document.createElement('span');o.className='mk '+cls;o.textContent=t;el.appendChild(o);}
 const VIEWS=['l','m','s','list'];
 const curView=()=>{const v=lsGet(LS.view);return VIEWS.includes(v)?v:'m';};
@@ -592,6 +600,7 @@ function renderSettings(){if($('#setScr').classList.contains('hidden'))return;
   {const sd=String(+lsGet(LS.syncDays)||3);document.querySelectorAll('#setSyDays button').forEach(b=>b.classList.toggle('on',b.dataset.d===sd));}
   $('#setDbg').checked=dbgOn();
   $('#setVer').checked=lsGet(LS.ver)!=='0';$('#setBk').checked=lsGet(LS.bk)!=='0';$('#setBkBox').classList.toggle('hidden',lsGet(LS.bk)==='0');
+  markApps('#setBkApps',LS.bkOff,d=>!!d.bk);markApps('#setSyApps',LS.syOff,d=>!!(d.bk||d.sy));
   const bd=String(+lsGet(LS.bkDays)||14);document.querySelectorAll('#setBkDays button').forEach(b=>b.classList.toggle('on',b.dataset.d===bd));
   $('#setFsSec').classList.toggle('hidden',!fsCan());$('#setFs').textContent=fsOn()?'Выйти из полноэкранного режима':'На весь экран';
   renderShortcuts();}
