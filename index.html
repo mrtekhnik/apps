@@ -217,6 +217,11 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
   <div class="sec"><button class="btn block" id="setFs">На весь экран</button>
     <p class="note">Только когда приложение открыто во вкладке браузера.</p></div>
   </div></div>
+  <div class="grp" data-g="dbg"><button class="gh" aria-expanded="false"><span class="gtt"><span class="gt">Отладка</span><span class="gs"></span></span><span class="gch" data-ic="chev"></span></button><div class="gb">
+  <div class="card"><label class="chk"><input type="checkbox" id="setDbg"><span>Журнал кнопки «Назад»</span></label></div>
+  <p class="note">Записывает переходы по истории в лаунчере и в открытых в нём приложениях (pushState, popstate, вызовы «назад», состояние истории). Включите, повторите ошибку, затем откройте журнал и скопируйте его в чат. Хранится только на этом устройстве, последние 300 строк.</p>
+  <div class="sec"><button class="btn block" id="dbgShow">Показать журнал</button><button class="btn block" id="dbgCopy">Скопировать журнал</button><button class="btn block" id="dbgClr">Очистить журнал</button></div>
+  </div></div>
   <div style="height:40px"></div>
 </div>
 <div id="tabScr" class="hidden">
@@ -229,7 +234,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <div id="updBar" class="hidden"><span>Доступна новая версия</span><button id="updBtn">Обновить</button></div>
 <script>
 'use strict';
-const APP_VERSION='1.24',APP_DATE='06.12.2026';
+const APP_VERSION='1.25',APP_DATE='06.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -480,7 +485,7 @@ function showTab(id){const t=tabs.find(x=>x.id===id);if(!t)return;activeTab=id;t
   if(!tabEntry){history.pushState({tab:1},'');tabEntry=true;}
   const a=apps.get(id);if(a)lsSet(LS.last,a.url);
   try{t.frame.focus();t.frame.contentWindow.focus();}catch(e){}}
-function showTiles(){$('#tabScr').classList.add('hidden');$('#mainScr').classList.remove('hidden');activeTab=null;render();}
+function showTiles(){dbg('лаунчер','showTiles() — показ плиток',null,activeTab?'вкладка '+activeTab:'');$('#tabScr').classList.add('hidden');$('#mainScr').classList.remove('hidden');activeTab=null;render();}
 const barMode=()=>{const m=lsGet(LS.tabBar);return m==='multi'||m==='always'?m:'off';};
 function renderTabBar(){const m=barMode();$('#tabBar').classList.toggle('hidden',!(m==='always'||(m==='multi'&&tabs.length>=2)));
   const l=$('#tabList');l.innerHTML='';
@@ -577,6 +582,7 @@ function renderSettings(){if($('#setScr').classList.contains('hidden'))return;
   document.querySelectorAll('#setView button').forEach(b=>b.classList.toggle('on',b.dataset.v===curView()));
   $('#setSy').checked=lsGet(LS.syncMk)!=='0';$('#setSyBox').classList.toggle('hidden',lsGet(LS.syncMk)==='0');
   {const sd=String(+lsGet(LS.syncDays)||3);document.querySelectorAll('#setSyDays button').forEach(b=>b.classList.toggle('on',b.dataset.d===sd));}
+  $('#setDbg').checked=dbgOn();
   $('#setVer').checked=lsGet(LS.ver)!=='0';$('#setBk').checked=lsGet(LS.bk)!=='0';$('#setBkBox').classList.toggle('hidden',lsGet(LS.bk)==='0');
   const bd=String(+lsGet(LS.bkDays)||14);document.querySelectorAll('#setBkDays button').forEach(b=>b.classList.toggle('on',b.dataset.d===bd));
   $('#setFsSec').classList.toggle('hidden',!fsCan());$('#setFs').textContent=fsOn()?'Выйти из полноэкранного режима':'На весь экран';
@@ -623,7 +629,8 @@ function groupSummaries(){const gs=g=>$('#setScr .grp[data-g="'+g+'"] .gs');cons
   gs('tiles').textContent=`Видно ${visibleIds().length}${hc?`, скрыто ${hc}`:''} · ${vn}`;
   gs('open').textContent=(tabsOn()?'Во вкладках':'Вместо плиток')+(lsGet(LS.auto)==='1'?' · кнопка «Продолжить»':'');
   gs('icon').textContent=shortNow&&shortNow.length?shortNow.map(x=>{const a=[...apps.values()].find(z=>z.url===x.url);return a?a.title||a.name:x.title;}).join(', '):'Пусто';
-  gs('screen').textContent='Только во вкладке браузера';}
+  gs('screen').textContent='Только во вкладке браузера';
+  gs('dbg').textContent=dbgOn()?`Журнал включён · строк ${dbgBuf.length}`:'Выключено';}
 function openSettings(){history.pushState({s:1},'');$('#mainScr').classList.add('hidden');$('#setScr').classList.remove('hidden');window.scrollTo(0,0);renderSettings();}
 function closeSettingsView(){$('#setScr').classList.add('hidden');$('#mainScr').classList.remove('hidden');render();}
 $('#setBack').onclick=()=>history.back();
@@ -647,6 +654,34 @@ window.addEventListener('popstate',()=>{
   if(!$('#setScr').classList.contains('hidden')){closeSettingsView();return;}
   // «Назад» с главного экрана приложения во вкладке — к плиткам; вкладка остаётся открытой
   if(tabView()&&!onTab)showTiles();});
+
+/* ---------- отладка кнопки «Назад»: журнал истории лаунчера и кадров ---------- */
+const DBG='apps.dbgBack',DBGLOG='apps.dbgBackLog';
+const dbgOn=()=>lsGet(DBG)==='1';
+let dbgBuf=[];try{dbgBuf=JSON.parse(localStorage.getItem(DBGLOG)||'[]');if(!Array.isArray(dbgBuf))dbgBuf=[];}catch(e){dbgBuf=[];}
+function dbgSt(v){try{const t=JSON.stringify(v);return t===undefined?'—':t.length>80?t.slice(0,80)+'…':t;}catch(e){return '?';}}
+function dbgNav(w){try{const n=w.navigation;return n&&n.currentEntry?`i=${n.currentEntry.index}/${n.entries().length}`:'';}catch(e){return '';}}
+function dbgUA(w){try{const u=w.navigator.userActivation;return u?`акт=${u.isActive?1:0}${u.hasBeenActive?1:0}`:'';}catch(e){return '';}}
+function dbg(who,ev,w,extra){if(!dbgOn())return;const d=new Date(),ww=w||window;
+  const line=`${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3,'0')} [${who}] ${ev} ${extra||''} | len=${history.length} top=${dbgSt(history.state)} ${dbgNav(window)}${ww!==window?' кадр '+dbgNav(ww):''} ${dbgUA(ww)}`;
+  dbgBuf.push(line.replace(/\s+/g,' ').trim());if(dbgBuf.length>300)dbgBuf=dbgBuf.slice(-300);
+  try{localStorage.setItem(DBGLOG,JSON.stringify(dbgBuf));}catch(e){}}
+function dbgWrapHist(w,who){try{const h=w.history;if(h.__appsDbg)return;h.__appsDbg=1;
+  for(const m of ['pushState','replaceState']){const o=h[m].bind(h);h[m]=function(st,...r){const res=o(st,...r);dbg(who(),m,w,'state='+dbgSt(st));return res;};}
+  const ob=h.back.bind(h),og=h.go.bind(h);h.back=function(){dbg(who(),'history.back()',w);return ob();};h.go=function(n){dbg(who(),'history.go('+n+')',w);return og(n);};
+  w.addEventListener('popstate',e=>dbg(who(),'popstate',w,'state='+dbgSt(e.state)));
+  if(w.navigation)w.navigation.addEventListener('navigate',e=>{if(e.navigationType==='traverse')dbg(who(),'navigate traverse',w,`→i=${e.destination?e.destination.index:'?'} польз=${e.userInitiated?1:0}`);});
+}catch(e){}}
+dbgWrapHist(window,()=>'лаунчер');
+document.addEventListener('visibilitychange',()=>dbg('лаунчер','visibility '+document.visibilityState));
+window.addEventListener('pageshow',e=>dbg('лаунчер','pageshow',null,'persisted='+(e.persisted?1:0)));
+dbg('лаунчер','старт',null,'версия '+APP_VERSION+' · '+(matchMedia('(display-mode: standalone)').matches?'установлено':'вкладка')+' · '+navigator.userAgent.replace(/^.*?\(([^)]*)\).*?(Chrome\/[\d.]+).*$/,'$1 $2'));
+$('#setDbg').onchange=e=>{lsSet(DBG,e.target.checked?'1':null);if(e.target.checked)dbg('лаунчер','журнал включён');groupSummaries();};
+$('#dbgShow').onclick=()=>modal((box,close)=>{box.innerHTML='<h3>Журнал «Назад»</h3><textarea class="inp" readonly style="height:55vh;font:12px/1.35 monospace;white-space:pre;overflow:auto"></textarea><div class="mbtns"><button class="btn pri" data-a="c">Закрыть</button></div>';
+  box.querySelector('textarea').value=dbgBuf.join('\n')||'Журнал пуст';box.querySelector('[data-a=c]').onclick=()=>close(null);});
+$('#dbgCopy').onclick=async()=>{const t=dbgBuf.join('\n');if(!t){toast('Журнал пуст');return;}
+  try{await navigator.clipboard.writeText(t);toast('Журнал скопирован: строк '+dbgBuf.length);}catch(e){toast('Не удалось скопировать — откройте журнал и выделите текст');}};
+$('#dbgClr').onclick=()=>{dbgBuf=[];try{localStorage.removeItem(DBGLOG);}catch(e){}groupSummaries();toast('Журнал очищен');};
 
 /* ---------- «На весь экран» — только когда открыто во вкладке браузера (как в «Размеры на фото» 1.47) ---------- */
 const inTab=()=>!(matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: minimal-ui)').matches||navigator.standalone);
@@ -739,6 +774,7 @@ function onKeyLock(e){if(e.altKey&&!e.ctrlKey&&!e.metaKey&&(e.code==='KeyL')&&lo
 ACT_EVENTS.forEach(ev=>document.addEventListener(ev,markAct,{passive:true,capture:true}));
 document.addEventListener('keydown',onKeyLock,true);
 function watchFrame(f){const hook=()=>{try{const d=f.contentDocument;if(!d||d.__appsHooked)return;d.__appsHooked=true;
+    const w=f.contentWindow;dbgWrapHist(w,()=>'прил:'+f.dataset.id);dbg('прил:'+f.dataset.id,'кадр загружен',w,'адрес='+w.location.pathname+w.location.search+' state='+dbgSt(w.history.state));
     ACT_EVENTS.forEach(ev=>d.addEventListener(ev,markAct,{passive:true,capture:true}));d.addEventListener('keydown',onKeyLock,true);}catch(e){}};
   f.addEventListener('load',hook);hook();}
 setInterval(()=>{if(appLocked)return;const c=lockCfg();if(!c)return;const m=idleMin(c);
