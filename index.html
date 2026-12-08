@@ -74,15 +74,17 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 @media(min-width:700px){#contBar{width:auto;max-width:420px;margin:16px 20px 0}}
 /* настройки */
 #setScr{min-height:100vh;background:var(--bg)}
-.grp{margin:10px 10px 0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.gh{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:8px 10px 8px 16px;text-align:left}
-.gh:active{background:#eef1f5}
-.gtt{flex:1;min-width:0}
-.gt{display:block;font-weight:700;font-size:17px}
-.gs{display:block;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gch{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);flex:none}
-.grp.open .gch svg{transform:rotate(180deg)}
-.gb{border-top:1px solid var(--line);background:var(--bg);padding-bottom:10px}
+.grp{margin:8px 10px 0;border-radius:8px;overflow:hidden}
+.gh{display:flex;align-items:center;gap:8px;width:100%;min-height:50px;padding:6px 12px 6px 10px;text-align:left;background:#e4ecf6;border-left:4px solid var(--accent);border-radius:8px}
+.grp.open .gh{border-radius:8px 8px 0 0}
+.gh:active{background:#d6e2f1}
+.gh:before{content:'▸';flex:none;width:12px;font-size:13px;color:var(--muted)}
+.grp.open .gh:before{content:'▾'}
+.gtt{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px}
+.gt{flex:none;font-weight:700;font-size:16px}
+.gs{min-width:0;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gch{display:none}
+.gb{border-left:4px solid #b7cbe4;background:var(--bg);padding-bottom:10px;border-radius:0 0 8px 0}
 .grp:not(.open) .gb{display:none}
 .gb .sec:first-child h2{margin-top:12px}
 .sec{padding:4px 12px 8px}
@@ -234,7 +236,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <div id="updBar" class="hidden"><span>Доступна новая версия</span><button id="updBtn">Обновить</button></div>
 <script>
 'use strict';
-const APP_VERSION='1.27',APP_DATE='06.12.2026';
+const APP_VERSION='1.28',APP_DATE='06.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -413,7 +415,10 @@ const ADAPT={
   'tech-base':{ls:['techbase_'],idb:['techbase_fs'],bk:()=>{const st=(lsJ('techbase_v1')||{}).settings||{};return {has:!!lsGet('techbase_v1'),exp:tsOf(st.lastExport),sync:tsOf(st.sync&&st.sync.lastSync)};}},
   finance:{ls:['savings-app-'],bk:()=>({has:!!lsGet('savings-app-data'),exp:tsOf(lsGet('savings-app-last-export-ts'))||tsOf(lsGet('savings-app-last-backup')),sync:tsOf((lsJ('savings-app-sync-state')||{}).lastSync)})},
   'uchet-kvartiry':{ls:['utilityTracker'],bk:()=>({has:!!lsGet('utilityTrackerData_v1'),exp:tsOf(lsGet('utilityTrackerLastBackup_v1')),sync:tsOf((lsJ('utilityTrackerSync_v1')||{}).lastSync)})},
-  planner:{ls:['planner.'],idb:['planner_db'],sy:()=>readIdb('planner_db',async d=>{if(!d.objectStoreNames.contains('meta'))return 0;
+  planner:{ls:['planner.'],idb:['planner_db'],bk:()=>readIdb('planner_db',async d=>{const has=n=>d.objectStoreNames.contains(n);
+    const cnt=has('items')?await idbReq(d.transaction('items').objectStore('items').count()):0;
+    const b=has('meta')?await idbReq(d.transaction('meta').objectStore('meta').get('backup')):null,y=has('meta')?await idbReq(d.transaction('meta').objectStore('meta').get('sync')):null;
+    return {has:cnt>0,exp:tsOf(b&&b.value&&b.value.lastExport),sync:tsOf(y&&y.value&&y.value.lastSync)};}),sy:()=>readIdb('planner_db',async d=>{if(!d.objectStoreNames.contains('meta'))return 0;
     const r=await idbReq(d.transaction('meta').objectStore('meta').get('sync'));return tsOf(r&&r.value&&r.value.lastSync);})},
   'dxf-viewer':{ls:['dxfv.'],idb:['dxf-viewer']},
   'text-tools':{ls:['text-tools-v1']},
