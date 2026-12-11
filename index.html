@@ -204,7 +204,9 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
   <div class="sec"><h2>Вкладки</h2><div class="card"><label class="chk"><input type="checkbox" id="setTabs"><span>Держать открытые приложения во вкладках</span></label></div>
     <p class="note">Открытые приложения не перезагружаются при переключении: «Назад» с главного экрана приложения — к плиткам, касание плитки — снова в приложение. Открытые отмечены рамкой; закрыть — долгое нажатие на плитку → «Закрыть вкладку» или «Закрыть все». Одновременно открыто не больше 4 — самое давнее закроется. Если выключить — приложение открывается вместо плиток, как раньше.</p>
     <div id="setBarBox"><p class="note">Полоска вкладок вверху (▦ — к плиткам, значки открытых, × — закрыть):</p>
-    <div class="seg" id="setBar"><button data-b="off">Не показывать</button><button data-b="multi">Когда 2 и больше</button><button data-b="always">Всегда</button></div></div></div>
+    <div class="seg" id="setBar"><button data-b="off">Не показывать</button><button data-b="multi">Когда 2 и больше</button><button data-b="always">Всегда</button></div></div>
+    <div class="card" style="margin-top:10px"><label class="chk"><input type="checkbox" id="setDbl"><span>Выход к плиткам — двойным нажатием «Назад»</span></label></div>
+    <p class="note">С главного экрана приложения первое «Назад» показывает подсказку, к плиткам выводит второе нажатие в течение 2 секунд — от случайного выхода. Окна внутри приложений закрываются с первого нажатия.</p></div>
   <div class="sec"><h2>Последнее приложение</h2><div class="card"><label class="chk"><input type="checkbox" id="setAuto"><span>Кнопка «Продолжить» с последним открытым приложением</span></label></div>
     <p class="note">Кнопка над плитками: одно касание — и вы в последнем приложении. «Назад» вернёт к плиткам.</p></div>
   </div></div>
@@ -236,13 +238,13 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <div id="updBar" class="hidden"><span>Доступна новая версия</span><button id="updBtn">Обновить</button></div>
 <script>
 'use strict';
-const APP_VERSION='1.29',APP_DATE='06.12.2026';
+const APP_VERSION='1.30',APP_DATE='06.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
 const DB_NAME='apps_launcher',ICON_CACHE='apps-icons';
 const REFRESH_MS=10*60*1000;
-const LS={bkOff:'apps.bkOff',syOff:'apps.syOff',syncMk:'apps.syncMark',syncDays:'apps.syncDays',openAt:'apps.openAt',setOpen:'apps.setOpen',tabs:'apps.tabs',tabBar:'apps.tabBar',view:'apps.view',ver:'apps.verBadge',bk:'apps.bkRemind',bkDays:'apps.bkDays',last:'apps.last',auto:'apps.autoLast',tryAt:'apps.lastTry',okAt:'apps.lastOk',status:'apps.listStatus',opened:'apps.opened'};
+const LS={dblBack:'apps.dblBack',bkOff:'apps.bkOff',syOff:'apps.syOff',syncMk:'apps.syncMark',syncDays:'apps.syncDays',openAt:'apps.openAt',setOpen:'apps.setOpen',tabs:'apps.tabs',tabBar:'apps.tabBar',view:'apps.view',ver:'apps.verBadge',bk:'apps.bkRemind',bkDays:'apps.bkDays',last:'apps.last',auto:'apps.autoLast',tryAt:'apps.lastTry',okAt:'apps.lastOk',status:'apps.listStatus',opened:'apps.opened'};
 // выгрузка напоминаний для бота убрана в 1.21 (каждое приложение пишет свой файл само) — стираем её настройки
 try{['apps.remFlag','apps.remTimed','apps.remOn','apps.remHash','apps.remSt'].forEach(k=>localStorage.removeItem(k));}catch(e){}
 const $=s=>document.querySelector(s);
@@ -603,7 +605,7 @@ function renderSettings(){if($('#setScr').classList.contains('hidden'))return;
   document.querySelectorAll('#setView button').forEach(b=>b.classList.toggle('on',b.dataset.v===curView()));
   $('#setSy').checked=lsGet(LS.syncMk)!=='0';$('#setSyBox').classList.toggle('hidden',lsGet(LS.syncMk)==='0');
   {const sd=String(+lsGet(LS.syncDays)||3);document.querySelectorAll('#setSyDays button').forEach(b=>b.classList.toggle('on',b.dataset.d===sd));}
-  $('#setDbg').checked=dbgOn();
+  $('#setDbg').checked=dbgOn();$('#setDbl').checked=lsGet(LS.dblBack)!=='0';
   $('#setVer').checked=lsGet(LS.ver)!=='0';$('#setBk').checked=lsGet(LS.bk)!=='0';$('#setBkBox').classList.toggle('hidden',lsGet(LS.bk)==='0');
   markApps('#setBkApps',LS.bkOff,d=>!!d.bk);markApps('#setSyApps',LS.syOff,d=>!!(d.bk||d.sy));
   const bd=String(+lsGet(LS.bkDays)||14);document.querySelectorAll('#setBkDays button').forEach(b=>b.classList.toggle('on',b.dataset.d===bd));
@@ -676,7 +678,12 @@ window.addEventListener('popstate',()=>{
   if(!$('#devScr').classList.contains('hidden')){if(history.state&&history.state.d){devShowList();return;}closeDevView();return;}
   if(!$('#setScr').classList.contains('hidden')){closeSettingsView();return;}
   // «Назад» с главного экрана приложения во вкладке — к плиткам; вкладка остаётся открытой
-  if(tabView()&&!onTab)showTiles();});
+  if(tabView()&&!onTab){
+    // двойное нажатие: первое — подсказка и возврат на запись вкладки (forward, записи приложения не трогаем)
+    if(lsGet(LS.dblBack)!=='0'&&Date.now()-backAt>2000){backAt=Date.now();toast('Нажмите «Назад» ещё раз, чтобы выйти к плиткам',2000);
+      dbg('лаунчер','двойной выход: первое нажатие');fwTab=Date.now();history.forward();return;}
+    backAt=0;showTiles();}});
+let backAt=0;
 
 /* ---------- отладка кнопки «Назад»: журнал истории лаунчера и кадров ---------- */
 const DBG='apps.dbgBack',DBGLOG='apps.dbgBackLog';
@@ -699,6 +706,7 @@ dbgWrapHist(window,()=>'лаунчер');
 document.addEventListener('visibilitychange',()=>dbg('лаунчер','visibility '+document.visibilityState));
 window.addEventListener('pageshow',e=>dbg('лаунчер','pageshow',null,'persisted='+(e.persisted?1:0)));
 dbg('лаунчер','старт',null,'версия '+APP_VERSION+' · '+(matchMedia('(display-mode: standalone)').matches?'установлено':'вкладка')+' · '+navigator.userAgent.replace(/^.*?\(([^)]*)\).*?(Chrome\/[\d.]+).*$/,'$1 $2'));
+$('#setDbl').onchange=e=>lsSet(LS.dblBack,e.target.checked?null:'0');
 $('#setDbg').onchange=e=>{lsSet(DBG,e.target.checked?'1':null);if(e.target.checked)dbg('лаунчер','журнал включён');groupSummaries();};
 $('#dbgShow').onclick=()=>modal((box,close)=>{box.innerHTML='<h3>Журнал «Назад»</h3><textarea class="inp" readonly style="height:55vh;font:12px/1.35 monospace;white-space:pre;overflow:auto"></textarea><div class="mbtns"><button class="btn pri" data-a="c">Закрыть</button></div>';
   box.querySelector('textarea').value=dbgBuf.join('\n')||'Журнал пуст';box.querySelector('[data-a=c]').onclick=()=>close(null);});
