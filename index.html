@@ -226,6 +226,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
   <p class="note">Записывает переходы по истории в лаунчере и в открытых в нём приложениях (pushState, popstate, вызовы «назад», состояние истории). Включите, повторите ошибку, затем откройте журнал и скопируйте его в чат. Хранится только на этом устройстве, последние 300 строк.</p>
   <div class="sec"><button class="btn block" id="dbgShow">Показать журнал</button><button class="btn block" id="dbgCopy">Скопировать журнал</button><button class="btn block" id="dbgClr">Очистить журнал</button></div>
   </div></div>
+  <p class="note" id="copyNote" style="text-align:center;margin-top:18px">© 2026 Сергей Добычин. Все права защищены.</p>
   <div style="height:40px"></div>
 </div>
 <div id="tabScr" class="hidden">
@@ -238,7 +239,8 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <div id="updBar" class="hidden"><span>Доступна новая версия</span><button id="updBtn">Обновить</button></div>
 <script>
 'use strict';
-const APP_VERSION='1.30',APP_DATE='06.12.2026';
+const COPYRIGHT='© 2026 Сергей Добычин. Все права защищены.';
+const APP_VERSION='1.31',APP_DATE='18.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -974,7 +976,7 @@ function showStorage(){modal((box,close)=>{box.innerHTML='<h3>Хранилище
 /* ---------- меню ---------- */
 $('#menuBtn').onclick=async()=>{
   const k=await choose('Меню','',[...(fsCan()?[{k:'fs',l:fsOn()?'Выйти из полноэкранного режима':'На весь экран'}]:[]),{k:'rf',l:'Обновить список'},{k:'add',l:'Добавить вручную'},{k:'st',l:'Настройки'},{k:'stor',l:'Хранилище'},{k:'dev',l:'Развитие приложений'},{k:'up',l:'Проверить обновления'},...(lockCfg()?[{k:'lock',l:'Заблокировать сейчас (Alt+L)'}]:[])],
-    `Версия ${APP_VERSION} от ${APP_DATE}<br>${statusLine()}`);
+    `Версия ${APP_VERSION} от ${APP_DATE}<br>${statusLine()}<br>${COPYRIGHT}`);
   if(k==='fs')toggleFull();else if(k==='rf')refreshList(true);else if(k==='add')addManual();else if(k==='st')openSettings();else if(k==='stor')showStorage();else if(k==='dev')openDev();else if(k==='lock')lockNow();else if(k==='up')checkUpdate();};
 
 window.addEventListener('online',()=>{render();maybeRefresh();});
