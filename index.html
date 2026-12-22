@@ -240,7 +240,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <script>
 'use strict';
 const COPYRIGHT='© 2026 Сергей Добычин. Все права защищены.';
-const APP_VERSION='1.31',APP_DATE='18.12.2026';
+const APP_VERSION='1.32',APP_DATE='22.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -509,8 +509,9 @@ function showTab(id){const t=tabs.find(x=>x.id===id);if(!t)return;activeTab=id;t
   $('#mainScr').classList.add('hidden');$('#setScr').classList.add('hidden');$('#tabScr').classList.remove('hidden');renderTabBar();
   enterTabEntry();
   const a=apps.get(id);if(a)lsSet(LS.last,a.url);
-  try{t.frame.focus();t.frame.contentWindow.focus();}catch(e){}}
-function showTiles(){dbg('лаунчер','showTiles() — показ плиток',null,activeTab?'вкладка '+activeTab:'');$('#tabScr').classList.add('hidden');$('#mainScr').classList.remove('hidden');activeTab=null;render();}
+  try{t.frame.focus();t.frame.contentWindow.focus();}catch(e){}
+  frameVisSync();}
+function showTiles(){dbg('лаунчер','showTiles() — показ плиток',null,activeTab?'вкладка '+activeTab:'');$('#tabScr').classList.add('hidden');$('#mainScr').classList.remove('hidden');activeTab=null;render();frameVisSync();}
 const barMode=()=>{const m=lsGet(LS.tabBar);return m==='multi'||m==='always'?m:'off';};
 function renderTabBar(){const m=barMode();$('#tabBar').classList.toggle('hidden',!(m==='always'||(m==='multi'&&tabs.length>=2)));
   const l=$('#tabList');l.innerHTML='';
@@ -519,7 +520,7 @@ function renderTabBar(){const m=barMode();$('#tabBar').classList.toggle('hidden'
     b.onclick=()=>showTab(t.id);l.appendChild(b);}
   const on=l.querySelector('.on');if(on)on.scrollIntoView({block:'nearest',inline:'nearest'});}
 // перед закрытием даём приложению сохранить несохранённое: как будто его окно скрыли
-function flushFrame(f){try{const w=f.contentWindow,d=w.document;
+function flushFrame(f){f.__closing=true;try{const w=f.contentWindow,d=w.document;
   Object.defineProperty(d,'visibilityState',{configurable:true,get:()=>'hidden'});Object.defineProperty(d,'hidden',{configurable:true,get:()=>true});
   d.dispatchEvent(new w.Event('visibilitychange'));w.dispatchEvent(new w.PageTransitionEvent('pagehide',{persisted:false}));}catch(e){}}
 async function closeTab(id,quiet){const i=tabs.findIndex(x=>x.id===id);if(i<0)return;const t=tabs[i];
@@ -806,7 +807,22 @@ function lockNow(){if(!lockCfg()){toast('Сначала задайте паро�
 function onKeyLock(e){if(e.altKey&&!e.ctrlKey&&!e.metaKey&&(e.code==='KeyL')&&lockCfg()&&!appLocked){e.preventDefault();lockNow();}}
 ACT_EVENTS.forEach(ev=>document.addEventListener(ev,markAct,{passive:true,capture:true}));
 document.addEventListener('keydown',onKeyLock,true);
+// Видимость приложения во вкладке: «на экране» только когда эта вкладка открыта и сам лаунчер на экране.
+// Скрытые вкладки не получают «visible» при возврате в лаунчер — иначе приложения с паролем (Учёт квартиры, Накопления)
+// запускали вход по отпечатку, хотя их не открывали. Событие придёт, когда вкладку действительно откроют.
+const frameBg=f=>!!f.__closing||!(tabView()&&activeTab===f.dataset.id);
+const frameVis=f=>(frameBg(f)||document.visibilityState==='hidden')?'hidden':'visible';
+function frameVisSync(){for(const t of tabs){const f=t.frame;if(frameVis(f)!==f.__vis){try{const w=f.contentWindow;w.document.dispatchEvent(new w.Event('visibilitychange'));}catch(e){}}}}
+function frameVisHook(f,w,d){
+  try{Object.defineProperty(d,'visibilityState',{configurable:true,get:()=>frameVis(f)});Object.defineProperty(d,'hidden',{configurable:true,get:()=>frameVis(f)==='hidden'});}catch(e){}
+  f.__vis=frameVis(f);
+  if(w.__appsVis)return;w.__appsVis=1; // окно about:blank переиспользуется после загрузки — слушатели ставим один раз
+  w.addEventListener('visibilitychange',e=>{const v=frameVis(f);if(v===f.__vis){e.stopImmediatePropagation();return;}f.__vis=v;dbg('прил:'+f.dataset.id,'видимость → '+v,w);},true);
+  w.addEventListener('pageshow',e=>{if(frameBg(f))e.stopImmediatePropagation();},true);
+  try{const c=w.navigator.credentials;if(c&&c.get){const og=c.get.bind(c);
+    c.get=function(o){if(frameVis(f)==='hidden'){dbg('прил:'+f.dataset.id,'вход по отпечатку отложен — приложение не на экране',w);return Promise.reject(new w.DOMException('Приложение не на экране','NotAllowedError'));}return og(o);};}}catch(e){}}
 function watchFrame(f){const hook=()=>{try{const d=f.contentDocument;if(!d||d.__appsHooked)return;d.__appsHooked=true;
+    frameVisHook(f,f.contentWindow,d);
     const w=f.contentWindow;dbgWrapHist(w,()=>'прил:'+f.dataset.id);dbg('прил:'+f.dataset.id,'кадр загружен',w,'адрес='+w.location.pathname+w.location.search+' state='+dbgSt(w.history.state));
     ACT_EVENTS.forEach(ev=>d.addEventListener(ev,markAct,{passive:true,capture:true}));d.addEventListener('keydown',onKeyLock,true);}catch(e){}};
   f.addEventListener('load',hook);hook();}
