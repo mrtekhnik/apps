@@ -104,7 +104,12 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 /* окна */
 #ov{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:8vh 12px 12px;overflow:auto}
 #mbox{background:var(--card);border-radius:16px;width:min(440px,100%);padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
-#mbox h3{margin:0 0 10px;font-size:18px;overflow-wrap:anywhere}
+#mbox{position:relative}
+#mbox h3{margin:0 0 10px;font-size:18px;overflow-wrap:anywhere;padding-right:34px;display:flex;align-items:center;gap:6px}
+#mbox .mx,#mbox .mbk{flex:none;width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:22px;line-height:1;cursor:pointer;padding:0}
+#mbox .mx{position:absolute;top:12px;right:10px}
+#mbox .mbk{margin-left:-8px;font-size:26px}
+#mbox .mx:active,#mbox .mbk:active{background:var(--line)}
 .txt{margin:0 0 6px;white-space:pre-line}
 .inp{width:100%;height:50px;font:inherit;font-size:18px;border:1px solid var(--line);border-radius:10px;padding:0 12px;outline:none}
 .inp:focus{border-color:var(--accent)}
@@ -240,7 +245,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <script>
 'use strict';
 const COPYRIGHT='© 2026 Сергей Добычин. Все права защищены.';
-const APP_VERSION='1.33',APP_DATE='24.12.2026';
+const APP_VERSION='1.34',APP_DATE='24.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -266,28 +271,35 @@ const fmtDate=ts=>{const d=new Date(+ts);return `${pad2(d.getDate())}.${pad2(d.g
 let toastT=0;function toast(t,ms){const el=$('#toast');el.textContent=t;el.classList.remove('hidden');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.add('hidden'),ms||2600);}
 
 /* ---------- окна; системная «Назад» закрывает окно ---------- */
-let modalClose=null,modalOpenedAt=0,afterBack=null;
+let modalClose=null,modalOpenedAt=0,afterBack=null,modalExit=null,modalSub=false;
 function goBackThen(f){afterBack=f;history.back();setTimeout(()=>{if(afterBack===f){afterBack=null;f();}},500);}
-function modal(build){return new Promise(res=>{const ov=$('#ov'),box=$('#mbox');box.innerHTML='';ov.classList.remove('hidden');modalOpenedAt=Date.now();
-  history.pushState({m:1},'');
-  let done=false;const close=(v,fromPop)=>{if(done)return;done=true;ov.classList.add('hidden');box.innerHTML='';modalClose=null;
-    const r=v===undefined?null:v;if(fromPop)res(r);else goBackThen(()=>res(r));};
-  modalClose=close;build(box,close);});}
-$('#ov').addEventListener('click',e=>{if(e.target.id==='ov'&&modalClose&&Date.now()-modalOpenedAt>600)modalClose(null);});
-function choose(title,text,opts,foot){return modal((box,close)=>{
+// Окна лаунчера. Esc, системная «Назад», «‹» и «Отмена» — шаг назад (modalExit='back': вызвавший может вернуть родительское меню);
+// ✕ и нажатие мимо окна — закрыть всё (modalExit='close'). Вложенное окно (o.sub) показывает «‹» слева в шапке.
+function mHead(box){const h=box.querySelector('h3');if(!h)return;
+  if(modalSub&&!h.querySelector('.mbk')){const b=document.createElement('button');b.className='mbk';b.type='button';b.textContent='‹';b.setAttribute('aria-label','Назад');b.onclick=()=>history.back();h.prepend(b);}
+  if(!box.querySelector(':scope>.mx')){const x=document.createElement('button');x.className='mx';x.type='button';x.textContent='✕';x.setAttribute('aria-label','Закрыть');
+    x.onclick=()=>{if(modalClose)modalClose(null,false,'close');};box.prepend(x);}}
+function modal(build,o){return new Promise(res=>{const ov=$('#ov'),box=$('#mbox');box.innerHTML='';ov.classList.remove('hidden');modalOpenedAt=Date.now();
+  modalSub=!!(o&&o.sub);modalExit=null;history.pushState({m:1},'');
+  let done=false;const close=(v,fromPop,how)=>{if(done)return;done=true;ov.classList.add('hidden');box.innerHTML='';modalClose=null;
+    modalExit=how||(fromPop?'back':null);const r=modalExit?null:(v===undefined?null:v);if(fromPop)res(r);else goBackThen(()=>res(r));};
+  modalClose=close;build(box,close);mHead(box);});}
+const wentBack=()=>modalExit==='back';
+$('#ov').addEventListener('click',e=>{if(e.target.id==='ov'&&modalClose&&Date.now()-modalOpenedAt>600)modalClose(null,false,'close');});
+function choose(title,text,opts,foot,o){return modal((box,close)=>{
   box.innerHTML='<h3></h3>'+(text?'<p class="txt"></p>':'');box.querySelector('h3').textContent=title;if(text)box.querySelector('.txt').textContent=text;
   for(const o of opts){const b=document.createElement('button');b.className='btn block '+(o.cls||'');b.textContent=o.l;b.dataset.k=o.k;if(o.dis)b.disabled=true;b.onclick=()=>close(o.k);box.appendChild(b);}
-  const c=document.createElement('button');c.className='btn block ghost';c.textContent='Отмена';c.onclick=()=>close(null);box.appendChild(c);
-  if(foot){const f=document.createElement('div');f.className='mfoot';f.innerHTML=foot;box.appendChild(f);}});}
-function alertBox(title,text){return modal((box,close)=>{
+  const c=document.createElement('button');c.className='btn block ghost';c.textContent='Отмена';c.onclick=()=>close(null,false,'back');box.appendChild(c);
+  if(foot){const f=document.createElement('div');f.className='mfoot';f.innerHTML=foot;box.appendChild(f);}},o);}
+function alertBox(title,text,o){return modal((box,close)=>{
   box.innerHTML='<h3></h3><p class="txt"></p><div class="mbtns"><button class="btn pri">OK</button></div>';
-  box.querySelector('h3').textContent=title;box.querySelector('.txt').textContent=text;box.querySelector('.btn').onclick=()=>close(true);});}
-function askText(title,text,ph){return modal((box,close)=>{
+  box.querySelector('h3').textContent=title;box.querySelector('.txt').textContent=text;box.querySelector('.btn').onclick=()=>close(true);},o);}
+function askText(title,text,ph,o){return modal((box,close)=>{
   box.innerHTML='<h3></h3><p class="txt"></p><input class="inp" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"><div class="mbtns"><button class="btn" data-a="c">Отмена</button><button class="btn pri" data-a="ok">Добавить</button></div>';
   box.querySelector('h3').textContent=title;box.querySelector('.txt').textContent=text;const inp=box.querySelector('.inp');inp.placeholder=ph||'';
-  box.querySelector('[data-a=c]').onclick=()=>close(null);box.querySelector('[data-a=ok]').onclick=()=>close(inp.value);
+  box.querySelector('[data-a=c]').onclick=()=>close(null,false,'back');box.querySelector('[data-a=ok]').onclick=()=>close(inp.value);
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();close(inp.value);}});
-  setTimeout(()=>inp.focus(),50);});}
+  setTimeout(()=>inp.focus(),50);},o);}
 
 /* ---------- хранилище: IndexedDB apps_launcher ---------- */
 let db=null;
@@ -575,8 +587,8 @@ function parseAddr(s){s=String(s||'').trim();if(!s)return null;if(!/^https?:\/\/
   let name;try{name=decodeURIComponent(seg);}catch(e){name=seg;}
   if(name.toLowerCase()==='apps')return {err:'Это само стартовое приложение'};
   return {name,url:appUrl(encodeURIComponent(name))};}
-async function addManual(){
-  const v=await askText('Добавить вручную','Адрес приложения:','mrtekhnik.github.io/имя/');if(v==null)return;
+async function addManual(sub){
+  const v=await askText('Добавить вручную','Адрес приложения:','mrtekhnik.github.io/имя/',sub?{sub:true}:undefined);if(v==null)return wentBack()?'back':null;
   const p=parseAddr(v);if(!p)return;if(p.err){await alertBox('Не добавлено',p.err);return;}
   const id=p.name.toLowerCase(),ex=apps.get(id);
   if(ex){if(hidden.has(id)){await setHidden(id,false);toast('Возвращено из скрытых');}else toast('Это приложение уже в списке');return;}
@@ -658,10 +670,10 @@ function groupSummaries(){const gs=g=>$('#setScr .grp[data-g="'+g+'"] .gs');cons
   gs('icon').textContent=shortNow&&shortNow.length?shortNow.map(x=>{const a=[...apps.values()].find(z=>z.url===x.url);return a?a.title||a.name:x.title;}).join(', '):'Пусто';
   gs('screen').textContent='Только во вкладке браузера';
   gs('dbg').textContent=dbgOn()?`Журнал включён · строк ${dbgBuf.length}`:'Выключено';}
-function openSettings(){history.pushState({s:1},'');$('#mainScr').classList.add('hidden');$('#setScr').classList.remove('hidden');window.scrollTo(0,0);renderSettings();}
+function openSettings(){if(scrFromMenu!=='st')scrFromMenu=null;history.pushState({s:1},'');$('#mainScr').classList.add('hidden');$('#setScr').classList.remove('hidden');window.scrollTo(0,0);renderSettings();}
 function closeSettingsView(){$('#setScr').classList.add('hidden');$('#mainScr').classList.remove('hidden');render();}
 $('#setBack').onclick=()=>history.back();
-$('#setAdd').onclick=addManual;
+$('#setAdd').onclick=()=>addManual(true);
 $('#setAuto').onchange=e=>lsSet(LS.auto,e.target.checked?'1':null);
 document.querySelectorAll('#setBar button').forEach(b=>b.onclick=()=>{lsSet(LS.tabBar,b.dataset.b==='off'?null:b.dataset.b);renderSettings();});
 $('#setTabs').onchange=async e=>{lsSet(LS.tabs,e.target.checked?null:'0');renderSettings();if(!e.target.checked&&tabs.length){await closeAllTabs();toast('Вкладки закрыты');}};
@@ -678,8 +690,8 @@ window.addEventListener('popstate',()=>{
   if(afterBack){const f=afterBack;afterBack=null;f();return;}
   if(modalClose){modalClose(null,true);return;}
   const onTab=!!(history.state&&history.state.tab);if(!onTab&&!(history.state&&(history.state.s||history.state.d)))tabEntry=false;
-  if(!$('#devScr').classList.contains('hidden')){if(history.state&&history.state.d){devShowList();return;}closeDevView();return;}
-  if(!$('#setScr').classList.contains('hidden')){closeSettingsView();return;}
+  if(!$('#devScr').classList.contains('hidden')){if(history.state&&history.state.d){devShowList();return;}closeDevView();if(scrFromMenu==='dev'){scrFromMenu=null;mainMenu();}return;}
+  if(!$('#setScr').classList.contains('hidden')){closeSettingsView();if(scrFromMenu==='st'){scrFromMenu=null;mainMenu();}return;}
   // «Назад» с главного экрана приложения во вкладке — к плиткам; вкладка остаётся открытой
   if(tabView()&&!onTab){
     // двойное нажатие: первое — подсказка и возврат на запись вкладки (forward, записи приложения не трогаем)
@@ -921,17 +933,18 @@ function devRender(){if(devView)return;const body=$('#devBody');body.innerHTML='
 function devAskTok(){return modal((box,close)=>{
   box.innerHTML='<h3>Токен для чтения</h3><p class="txt"></p><input class="inp" type="password" autocomplete="off" spellcheck="false"><div class="mbtns"><button class="btn" data-a="c">Отмена</button><button class="btn pri" data-a="ok">Сохранить</button></div>';
   box.querySelector('.txt').textContent='Нужен отдельный токен GitHub «только чтение»: Fine-grained, Repository access — только закрытые репозитории из этого списка, Permissions → Contents: Read-only. Не используйте токен синхронизации. Токен хранится только на этом устройстве.';
-  const inp=box.querySelector('.inp');box.querySelector('[data-a=c]').onclick=()=>close(null);box.querySelector('[data-a=ok]').onclick=()=>close(inp.value.trim());
-  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();close(inp.value.trim());}});setTimeout(()=>inp.focus(),50);});}
+  const inp=box.querySelector('.inp');box.querySelector('[data-a=c]').onclick=()=>close(null,false,'back');box.querySelector('[data-a=ok]').onclick=()=>close(inp.value.trim());
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();close(inp.value.trim());}});setTimeout(()=>inp.focus(),50);},{sub:true});}
 const devPrivSave=()=>tx('meta','readwrite',t=>t.objectStore('meta').put({k:'devPriv',v:devPriv})).catch(()=>{});
-async function devPrivMenu(){const has=!!devTok();
+async function devPrivMenu(){for(;;){const r=await devPrivMenu1();if(r!=='back')return;}}
+async function devPrivMenu1(){const has=!!devTok();
   const k=await choose('Закрытые репозитории','Репозитории без сайта на GitHub Pages: ROADMAP.md читается через GitHub по токену «только чтение».',
     [{k:'tok',l:has?'Заменить токен':'Ввести токен'},...(has?[{k:'deltok',l:'Удалить токен с устройства'}]:[]),{k:'add',l:'Добавить репозиторий'},
      ...(devPriv||[]).map((x,i)=>({k:'rm'+i,l:'Убрать: '+(x.title||x.repo)}))]);
-  if(k==='tok'){const t=await devAskTok();if(t){lsSet(DEV_TOK,t);devRender();devRefresh();}}
+  if(k==='tok'){const t=await devAskTok();if(t){lsSet(DEV_TOK,t);devRender();devRefresh();}else if(wentBack())return 'back';}
   else if(k==='deltok'){lsSet(DEV_TOK,null);for(const x of devPriv||[])delete devData['gh:'+x.repo];await devSave();devRender();toast('Токен удалён');}
-  else if(k==='add'){const v=await askText('Закрытый репозиторий','Владелец/имя, например mrtekhnik/bot-reminders','mrtekhnik/…');
-    const r=String(v||'').trim().replace(/^https?:\/\/github\.com\//,'').replace(/\/+$/,'');if(!r)return;
+  else if(k==='add'){const v=await askText('Закрытый репозиторий','Владелец/имя, например mrtekhnik/bot-reminders','mrtekhnik/…',{sub:true});
+    if(v==null&&wentBack())return 'back';const r=String(v||'').trim().replace(/^https?:\/\/github\.com\//,'').replace(/\/+$/,'');if(!r)return;
     if(!devRepoOk(r)){alertBox('Не тот формат','Нужно владелец/имя, например mrtekhnik/bot-reminders');return;}
     if((devPriv||[]).some(x=>x.repo.toLowerCase()===r.toLowerCase())){toast('Уже в списке');return;}
     devPriv=[...(devPriv||[]),{repo:r,title:r.split('/')[1]}];await devPrivSave();devRender();devRefresh();}
@@ -994,19 +1007,26 @@ async function storageReport(){
       const o=seg==='apps'?'apps':rows.has(seg)?seg:'~other';const r=await c.match(req);let sz=0;try{sz=r?(await r.blob()).size:0;}catch(e){}row(o,nm[o]||o).files+=sz;}}}catch(e){}
   let est=null,pers=null;try{est=await navigator.storage.estimate();}catch(e){}try{pers=await navigator.storage.persisted();}catch(e){}
   return {rows:[...rows.values()].filter(r=>r.data+r.files>0).sort((a,b)=>(b.data+b.files)-(a.data+a.files)),est,pers};}
-function showStorage(){modal((box,close)=>{box.innerHTML='<h3>Хранилище</h3><p class="txt">Считаю…</p>';
+function showStorage(sub){return modal((box,close)=>{box.innerHTML='<h3>Хранилище</h3><p class="txt">Считаю…</p>';
   storageReport().then(rep=>{if(!box.isConnected||!modalClose)return;
     let h='<h3>Хранилище</h3><p class="txt"></p>';
     const e=rep.est;const top=(e?`Всего занято: ${fmtB(e.usage||0)}${e.quota?` из доступных ~${fmtB(e.quota)}`:''}\n`:'')+`Защита от автоочистки: ${rep.pers===true?'включена':rep.pers===false?'не предоставлена браузером':'неизвестно'}`;
     h+='<div class="stor">'+rep.rows.map(r=>`<div class="r"><div class="n">${esc(r.n)}<small>данные ${fmtB(r.data)} · файлы приложения ${fmtB(r.files)}</small></div><div class="v">${fmtB(r.data+r.files)}</div></div>`).join('')+'</div>';
     h+='<p class="note" style="margin:10px 0 0">Хранилище общее для всех приложений с mrtekhnik.github.io. Размеры по приложениям приблизительные.</p><div class="mbtns"><button class="btn pri">OK</button></div>';
-    box.innerHTML=h;box.querySelector('.txt').textContent=top;box.querySelector('.btn.pri').onclick=()=>close(true);});});}
+    box.innerHTML=h;mHead(box);box.querySelector('.txt').textContent=top;box.querySelector('.btn.pri').onclick=()=>close(true);});},sub?{sub:true}:undefined).then(()=>wentBack()?'back':null);}
 
 /* ---------- меню ---------- */
-$('#menuBtn').onclick=async()=>{
+// Меню: пункты с окнами/экранами — вложенные; «назад» из них возвращает в меню, ✕ и мимо окна — закрывают всё
+let scrFromMenu=null;
+async function mainMenu(){for(;;){
   const k=await choose('Меню','',[...(fsCan()?[{k:'fs',l:fsOn()?'Выйти из полноэкранного режима':'На весь экран'}]:[]),{k:'rf',l:'Обновить список'},{k:'add',l:'Добавить вручную'},{k:'st',l:'Настройки'},{k:'stor',l:'Хранилище'},{k:'dev',l:'Развитие приложений'},{k:'up',l:'Проверить обновления'},...(lockCfg()?[{k:'lock',l:'Заблокировать сейчас (Alt+L)'}]:[])],
     `Версия ${APP_VERSION} от ${APP_DATE}<br>${statusLine()}<br>${COPYRIGHT}`);
-  if(k==='fs')toggleFull();else if(k==='rf')refreshList(true);else if(k==='add')addManual();else if(k==='st')openSettings();else if(k==='stor')showStorage();else if(k==='dev')openDev();else if(k==='lock')lockNow();else if(k==='up')checkUpdate();};
+  if(k==='add'){if(await addManual(true)==='back')continue;return;}
+  if(k==='stor'){if(await showStorage(true)==='back')continue;return;}
+  if(k==='st'){scrFromMenu='st';openSettings();return;}
+  if(k==='dev'){scrFromMenu='dev';openDev();return;}
+  if(k==='fs')toggleFull();else if(k==='rf')refreshList(true);else if(k==='lock')lockNow();else if(k==='up')checkUpdate();return;}}
+$('#menuBtn').onclick=()=>{if(!modalClose)mainMenu();};
 
 window.addEventListener('online',()=>{render();maybeRefresh();});
 window.addEventListener('offline',()=>render());
