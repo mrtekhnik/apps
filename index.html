@@ -245,7 +245,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <script>
 'use strict';
 const COPYRIGHT='© 2026 Сергей Добычин. Все права защищены.';
-const APP_VERSION='1.35',APP_DATE='24.12.2026';
+const APP_VERSION='1.36',APP_DATE='24.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -837,7 +837,7 @@ function frameEscHook(f,w,d){
       for(const r of recs){if(r.type==='childList'){if(r.addedNodes.length||r.removedNodes.length)return true;continue;}
         const m=first.get(r.target)||{};if(!(r.attributeName in m))m[r.attributeName]=r.oldValue;first.set(r.target,m);}
       for(const [t,m] of first)for(const k in m)if(t.getAttribute(k)!==m[k])return true;return false;};
-    setTimeout(()=>{const mut=changed();mo.disconnect();if(e.defaultPrevented||mut||nav()!==n0||frameBg(f)||appLocked)return;escBack('прил:'+f.dataset.id);},120);},true);} // capture: наблюдение начинается до обработчиков приложения
+    setTimeout(()=>{const mut=changed();mo.disconnect();if(mut||nav()!==n0||frameBg(f)||appLocked)return;/* preventDefault не в счёт: Разминка и Калькулятор гасят Esc, даже когда делать нечего */escBack('прил:'+f.dataset.id);},120);},true);} // capture: наблюдение начинается до обработчиков приложения
 // Видимость приложения во вкладке: «на экране» только когда эта вкладка открыта и сам лаунчер на экране.
 // Скрытые вкладки не получают «visible» при возврате в лаунчер — иначе приложения с паролем (Учёт квартиры, Накопления)
 // запускали вход по отпечатку, хотя их не открывали. Событие придёт, когда вкладку действительно откроют.
