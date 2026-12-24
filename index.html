@@ -240,7 +240,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <script>
 'use strict';
 const COPYRIGHT='© 2026 Сергей Добычин. Все права защищены.';
-const APP_VERSION='1.32',APP_DATE='22.12.2026';
+const APP_VERSION='1.33',APP_DATE='24.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -683,7 +683,7 @@ window.addEventListener('popstate',()=>{
   // «Назад» с главного экрана приложения во вкладке — к плиткам; вкладка остаётся открытой
   if(tabView()&&!onTab){
     // двойное нажатие: первое — подсказка и возврат на запись вкладки (forward, записи приложения не трогаем)
-    if(lsGet(LS.dblBack)!=='0'&&Date.now()-backAt>2000){backAt=Date.now();toast('Нажмите «Назад» ещё раз, чтобы выйти к плиткам',2000);
+    if(lsGet(LS.dblBack)!=='0'&&Date.now()-backAt>2000){backAt=Date.now();toast(escBackAt&&Date.now()-escBackAt<1500?'Нажмите Esc ещё раз, чтобы выйти к плиткам':'Нажмите «Назад» ещё раз, чтобы выйти к плиткам',2000);escBackAt=0;
       dbg('лаунчер','двойной выход: первое нажатие');fwTab=Date.now();history.forward();return;}
     backAt=0;showTiles();}});
 let backAt=0;
@@ -807,6 +807,19 @@ function lockNow(){if(!lockCfg()){toast('Сначала задайте паро�
 function onKeyLock(e){if(e.altKey&&!e.ctrlKey&&!e.metaKey&&(e.code==='KeyL')&&lockCfg()&&!appLocked){e.preventDefault();lockNow();}}
 ACT_EVENTS.forEach(ev=>document.addEventListener(ev,markAct,{passive:true,capture:true}));
 document.addEventListener('keydown',onKeyLock,true);
+// Esc = шаг назад, как системная «Назад»: закрывает окно/экран лаунчера; в приложении — его окно (если оно на истории),
+// с главного экрана приложения — выход к плиткам (двойным нажатием, если оно включено). Если приложение само отреагировало
+// на Esc (закрыло своё окно без истории, отменило действие) — лаунчер ничего не делает.
+let escBackAt=0;
+function escBack(src){if(appLocked)return;escBackAt=Date.now();dbg('лаунчер','Esc → назад',null,src);history.back();}
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.defaultPrevented||e.repeat||appLocked)return;
+  const st=history.state||{};if(st.m||st.s||st.d||tabView()){e.preventDefault();escBack('лаунчер');}});
+function frameEscHook(f,w,d){
+  w.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.repeat||frameBg(f))return;
+    const nav=()=>{try{return (w.navigation&&w.navigation.currentEntry?w.navigation.currentEntry.index:'')+'/'+history.length+'/'+JSON.stringify(history.state);}catch(x){return '';}};
+    const n0=nav();let mut=false;const mo=new w.MutationObserver(()=>{mut=true;});
+    try{mo.observe(w.document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden','open']});}catch(x){}
+    setTimeout(()=>{mo.disconnect();if(e.defaultPrevented||mut||nav()!==n0||frameBg(f)||appLocked)return;escBack('прил:'+f.dataset.id);},120);},true);} // capture: наблюдение начинается до обработчиков приложения
 // Видимость приложения во вкладке: «на экране» только когда эта вкладка открыта и сам лаунчер на экране.
 // Скрытые вкладки не получают «visible» при возврате в лаунчер — иначе приложения с паролем (Учёт квартиры, Накопления)
 // запускали вход по отпечатку, хотя их не открывали. Событие придёт, когда вкладку действительно откроют.
@@ -822,7 +835,7 @@ function frameVisHook(f,w,d){
   try{const c=w.navigator.credentials;if(c&&c.get){const og=c.get.bind(c);
     c.get=function(o){if(frameVis(f)==='hidden'){dbg('прил:'+f.dataset.id,'вход по отпечатку отложен — приложение не на экране',w);return Promise.reject(new w.DOMException('Приложение не на экране','NotAllowedError'));}return og(o);};}}catch(e){}}
 function watchFrame(f){const hook=()=>{try{const d=f.contentDocument;if(!d||d.__appsHooked)return;d.__appsHooked=true;
-    frameVisHook(f,f.contentWindow,d);
+    frameVisHook(f,f.contentWindow,d);if(!f.contentWindow.__appsEsc){f.contentWindow.__appsEsc=1;frameEscHook(f,f.contentWindow,d);}
     const w=f.contentWindow;dbgWrapHist(w,()=>'прил:'+f.dataset.id);dbg('прил:'+f.dataset.id,'кадр загружен',w,'адрес='+w.location.pathname+w.location.search+' state='+dbgSt(w.history.state));
     ACT_EVENTS.forEach(ev=>d.addEventListener(ev,markAct,{passive:true,capture:true}));d.addEventListener('keydown',onKeyLock,true);}catch(e){}};
   f.addEventListener('load',hook);hook();}
