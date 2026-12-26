@@ -245,7 +245,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <script>
 'use strict';
 const COPYRIGHT='© 2026 Сергей Добычин. Все права защищены.';
-const APP_VERSION='1.37',APP_DATE='26.12.2026';
+const APP_VERSION='1.38',APP_DATE='26.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -272,23 +272,33 @@ let toastT=0;function toast(t,ms){const el=$('#toast');el.textContent=t;el.class
 
 /* ---------- окна; системная «Назад» закрывает окно ---------- */
 let modalClose=null,modalOpenedAt=0,afterBack=null,modalExit=null,modalSub=false;
-function goBackThen(f){afterBack=f;history.back();setTimeout(()=>{if(afterBack===f){afterBack=null;f();}},500);}
+function goBackThen(f,n){afterBack=f;if((n||1)>1)history.go(-n);else history.back();setTimeout(()=>{if(afterBack===f){afterBack=null;f();}},500);}
 // Окна лаунчера. Esc, системная «Назад», «‹» и «Отмена» — шаг назад (modalExit='back': вызвавший может вернуть родительское меню);
 // ✕ и нажатие мимо окна — закрыть всё (modalExit='close'). Вложенное окно (o.sub) показывает «‹» слева в шапке.
 function mHead(box){const h=box.querySelector('h3');if(!h)return;
   if(modalSub&&!h.querySelector('.mbk')){const b=document.createElement('button');b.className='mbk';b.type='button';b.textContent='‹';b.setAttribute('aria-label','Назад');b.onclick=()=>history.back();h.prepend(b);}
   if(!box.querySelector(':scope>.mx')){const x=document.createElement('button');x.className='mx';x.type='button';x.textContent='✕';x.setAttribute('aria-label','Закрыть');
     x.onclick=()=>{if(modalClose)modalClose(null,false,'close');};box.prepend(x);}}
-function modal(build,o){return new Promise(res=>{const ov=$('#ov'),box=$('#mbox');box.innerHTML='';ov.classList.remove('hidden');modalOpenedAt=Date.now();
-  modalSub=!!(o&&o.sub);modalExit=null;history.pushState({m:1},'');
-  let done=false;const close=(v,fromPop,how)=>{if(done)return;done=true;ov.classList.add('hidden');box.innerHTML='';modalClose=null;
-    modalExit=how||(fromPop?'back':null);const r=modalExit?null:(v===undefined?null:v);if(fromPop)res(r);else goBackThen(()=>res(r));};
+// Вложенность держится на истории: у каждого уровня своя запись. Вложенное окно ставит запись поверх родительской,
+// «назад» снимает только её, и родитель показывается снова на своей записи — без новой pushState (запись, добавленная
+// в ответ на «назад», Chrome на Android считает «ловушкой» и следующей «Назад» закрывает всё приложение — журнал 26.12.2026).
+// o.reuse — показать окно на уже существующей записи; close(v,false,'keep') — выбрать пункт, оставив запись для вложенного окна.
+let mDepth=0;
+function modal(build,o){o=o||{};return new Promise(res=>{const ov=$('#ov'),box=$('#mbox');box.innerHTML='';ov.classList.remove('hidden');modalOpenedAt=Date.now();
+  modalSub=!!o.sub;modalExit=null;if(o.reuse){if(mDepth<1)mDepth=1;}else{mDepth++;history.pushState({m:mDepth},'');}
+  let done=false;const close=(v,fromPop,how)=>{if(done)return;done=true;modalClose=null;
+    if(how==='keep'){modalExit=null;box.innerHTML='';res(v);return;}
+    ov.classList.add('hidden');box.innerHTML='';
+    modalExit=how||(fromPop?'back':null);const r=modalExit?null:(v===undefined?null:v);
+    if(fromPop){mDepth=Math.max(0,mDepth-1);res(r);return;}
+    const n=modalExit==='back'?1:Math.max(1,mDepth);mDepth=Math.max(0,mDepth-n);goBackThen(()=>res(r),n);};
   modalClose=close;build(box,close);mHead(box);});}
 const wentBack=()=>modalExit==='back';
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov'&&modalClose&&Date.now()-modalOpenedAt>600)modalClose(null,false,'close');});
 function choose(title,text,opts,foot,o){return modal((box,close)=>{
   box.innerHTML='<h3></h3>'+(text?'<p class="txt"></p>':'');box.querySelector('h3').textContent=title;if(text)box.querySelector('.txt').textContent=text;
-  for(const o of opts){const b=document.createElement('button');b.className='btn block '+(o.cls||'');b.textContent=o.l;b.dataset.k=o.k;if(o.dis)b.disabled=true;b.onclick=()=>close(o.k);box.appendChild(b);}
+  const keep=new Set((o&&o.keep)||[]);
+  for(const it of opts){const b=document.createElement('button');b.className='btn block '+(it.cls||'');b.textContent=it.l;b.dataset.k=it.k;if(it.dis)b.disabled=true;b.onclick=()=>close(it.k,false,keep.has(it.k)?'keep':undefined);box.appendChild(b);}
   const c=document.createElement('button');c.className='btn block ghost';c.textContent='Отмена';c.onclick=()=>close(null,false,'back');box.appendChild(c);
   if(foot){const f=document.createElement('div');f.className='mfoot';f.innerHTML=foot;box.appendChild(f);}},o);}
 function alertBox(title,text,o){return modal((box,close)=>{
@@ -504,6 +514,7 @@ let tabs=[],activeTab=null,tabEntry=false,fwTab=0;
 // а не создаём новую: новая pushState отрезала бы записи открытого приложения (окна во фрейме), и на Android
 // системная «Назад» после этого проскакивала их сразу к плиткам (журнал 07.12.2026).
 function enterTabEntry(){if(tabEntry)return;tabEntry=true;
+  if(history.state&&history.state.tab)return; // уже стоим на записи вкладки (к плиткам ушли без «назад») — вторую не ставим
   try{const n=window.navigation;if(n&&n.canGoForward&&n.currentEntry){const nx=n.entries()[n.currentEntry.index+1];
     if(nx&&nx.sameDocument&&nx.url===n.currentEntry.url){const my=fwTab=Date.now();dbg('лаунчер','вкладка: forward на прежнюю запись');history.forward();
       setTimeout(()=>{if(fwTab===my){fwTab=0;history.pushState({tab:1},'');}},700);return;}}}catch(e){}
@@ -690,8 +701,8 @@ window.addEventListener('popstate',()=>{
   if(afterBack){const f=afterBack;afterBack=null;f();return;}
   if(modalClose){modalClose(null,true);return;}
   const onTab=!!(history.state&&history.state.tab);if(!onTab&&!(history.state&&(history.state.s||history.state.d)))tabEntry=false;
-  if(!$('#devScr').classList.contains('hidden')){if(history.state&&history.state.d){devShowList();return;}closeDevView();if(scrFromMenu==='dev'){scrFromMenu=null;mainMenu();}return;}
-  if(!$('#setScr').classList.contains('hidden')){closeSettingsView();if(scrFromMenu==='st'){scrFromMenu=null;mainMenu();}return;}
+  if(!$('#devScr').classList.contains('hidden')){if(history.state&&history.state.d){devShowList();return;}closeDevView();if(scrFromMenu==='dev'){scrFromMenu=null;mainMenu(true);}return;}
+  if(!$('#setScr').classList.contains('hidden')){closeSettingsView();if(scrFromMenu==='st'){scrFromMenu=null;mainMenu(true);}return;}
   // «Назад» с главного экрана приложения во вкладке — к плиткам; вкладка остаётся открытой
   if(tabView()&&!onTab){
     // двойное нажатие: первое — подсказка и возврат на запись вкладки (forward, записи приложения не трогаем)
@@ -942,11 +953,11 @@ function devAskTok(){return modal((box,close)=>{
   const inp=box.querySelector('.inp');box.querySelector('[data-a=c]').onclick=()=>close(null,false,'back');box.querySelector('[data-a=ok]').onclick=()=>close(inp.value.trim());
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();close(inp.value.trim());}});setTimeout(()=>inp.focus(),50);},{sub:true});}
 const devPrivSave=()=>tx('meta','readwrite',t=>t.objectStore('meta').put({k:'devPriv',v:devPriv})).catch(()=>{});
-async function devPrivMenu(){for(;;){const r=await devPrivMenu1();if(r!=='back')return;}}
-async function devPrivMenu1(){const has=!!devTok();
+async function devPrivMenu(){let ru=false;for(;;){const r=await devPrivMenu1(ru);if(r!=='back')return;ru=true;}}
+async function devPrivMenu1(ru){const has=!!devTok();
   const k=await choose('Закрытые репозитории','Репозитории без сайта на GitHub Pages: ROADMAP.md читается через GitHub по токену «только чтение».',
     [{k:'tok',l:has?'Заменить токен':'Ввести токен'},...(has?[{k:'deltok',l:'Удалить токен с устройства'}]:[]),{k:'add',l:'Добавить репозиторий'},
-     ...(devPriv||[]).map((x,i)=>({k:'rm'+i,l:'Убрать: '+(x.title||x.repo)}))]);
+     ...(devPriv||[]).map((x,i)=>({k:'rm'+i,l:'Убрать: '+(x.title||x.repo)}))],undefined,{reuse:ru,keep:['tok','add']});
   if(k==='tok'){const t=await devAskTok();if(t){lsSet(DEV_TOK,t);devRender();devRefresh();}else if(wentBack())return 'back';}
   else if(k==='deltok'){lsSet(DEV_TOK,null);for(const x of devPriv||[])delete devData['gh:'+x.repo];await devSave();devRender();toast('Токен удалён');}
   else if(k==='add'){const v=await askText('Закрытый репозиторий','Владелец/имя, например mrtekhnik/bot-reminders','mrtekhnik/…',{sub:true});
@@ -1024,13 +1035,12 @@ function showStorage(sub){return modal((box,close)=>{box.innerHTML='<h3>Хран
 /* ---------- меню ---------- */
 // Меню: пункты с окнами/экранами — вложенные; «назад» из них возвращает в меню, ✕ и мимо окна — закрывают всё
 let scrFromMenu=null;
-async function mainMenu(){for(;;){
+async function mainMenu(reuse){let ru=!!reuse;for(;;){
   const k=await choose('Меню','',[...(fsCan()?[{k:'fs',l:fsOn()?'Выйти из полноэкранного режима':'На весь экран'}]:[]),{k:'rf',l:'Обновить список'},{k:'add',l:'Добавить вручную'},{k:'st',l:'Настройки'},{k:'stor',l:'Хранилище'},{k:'dev',l:'Развитие приложений'},{k:'up',l:'Проверить обновления'},...(lockCfg()?[{k:'lock',l:'Заблокировать сейчас (Alt+L)'}]:[])],
-    `Версия ${APP_VERSION} от ${APP_DATE}<br>${statusLine()}<br>${COPYRIGHT}`);
-  if(k==='add'){if(await addManual(true)==='back')continue;return;}
-  if(k==='stor'){if(await showStorage(true)==='back')continue;return;}
-  if(k==='st'){scrFromMenu='st';openSettings();return;}
-  if(k==='dev'){scrFromMenu='dev';openDev();return;}
+    `Версия ${APP_VERSION} от ${APP_DATE}<br>${statusLine()}<br>${COPYRIGHT}`,{reuse:ru,keep:['add','stor','st','dev']});ru=false;
+  if(k==='add'){if(await addManual(true)==='back'){ru=true;continue;}return;}
+  if(k==='stor'){if(await showStorage(true)==='back'){ru=true;continue;}return;}
+  if(k==='st'||k==='dev'){$('#ov').classList.add('hidden');mDepth=0;scrFromMenu=k;if(k==='st')openSettings();else openDev();return;} // запись меню остаётся под экраном
   if(k==='fs')toggleFull();else if(k==='rf')refreshList(true);else if(k==='lock')lockNow();else if(k==='up')checkUpdate();return;}}
 $('#menuBtn').onclick=()=>{if(!modalClose)mainMenu();};
 
