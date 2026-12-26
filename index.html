@@ -245,7 +245,7 @@ header.top h1{font-size:18px;margin:0 6px;flex:1;white-space:nowrap;overflow:hid
 <script>
 'use strict';
 const COPYRIGHT='© 2026 Сергей Добычин. Все права защищены.';
-const APP_VERSION='1.36',APP_DATE='24.12.2026';
+const APP_VERSION='1.37',APP_DATE='26.12.2026';
 const OWNER='mrtekhnik',PUB_HOST='mrtekhnik.github.io';
 const API=`https://api.github.com/users/${OWNER}/repos?per_page=100`;
 const EXCLUDE=['apps',PUB_HOST];
@@ -712,8 +712,8 @@ function dbg(who,ev,w,extra){if(!dbgOn())return;const d=new Date(),ww=w||window;
   dbgBuf.push(line.replace(/\s+/g,' ').trim());if(dbgBuf.length>300)dbgBuf=dbgBuf.slice(-300);
   try{localStorage.setItem(DBGLOG,JSON.stringify(dbgBuf));}catch(e){}}
 function dbgWrapHist(w,who){try{const h=w.history;if(h.__appsDbg)return;h.__appsDbg=1;
-  for(const m of ['pushState','replaceState']){const o=h[m].bind(h);h[m]=function(st,...r){const res=o(st,...r);dbg(who(),m,w,'state='+dbgSt(st));return res;};}
-  const ob=h.back.bind(h),og=h.go.bind(h);h.back=function(){dbg(who(),'history.back()',w);return ob();};h.go=function(n){dbg(who(),'history.go('+n+')',w);return og(n);};
+  for(const m of ['pushState','replaceState']){const o=h[m].bind(h);h[m]=function(st,...r){w.__histAt=Date.now();const res=o(st,...r);dbg(who(),m,w,'state='+dbgSt(st));return res;};}
+  const ob=h.back.bind(h),og=h.go.bind(h);h.back=function(){w.__histAt=Date.now();dbg(who(),'history.back()',w);return ob();};h.go=function(n){w.__histAt=Date.now();dbg(who(),'history.go('+n+')',w);return og(n);};
   w.addEventListener('popstate',e=>dbg(who(),'popstate',w,'state='+dbgSt(e.state)));
   if(w.navigation)w.navigation.addEventListener('navigate',e=>{if(e.navigationType==='traverse')dbg(who(),'navigate traverse',w,`→i=${e.destination?e.destination.index:'?'} польз=${e.userInitiated?1:0}`);});
 }catch(e){}}
@@ -831,13 +831,13 @@ function frameEscHook(f,w,d){
     const nav=()=>{try{return (w.navigation&&w.navigation.currentEntry?w.navigation.currentEntry.index:'')+'/'+history.length+'/'+JSON.stringify(history.state);}catch(x){return '';}};
     // приложение «отреагировало», если что-то на экране действительно изменилось: повторная запись того же значения
     // (например, hidden=true у уже скрытого списка) не считается
-    const n0=nav();const recs=[];const mo=new w.MutationObserver(r=>{recs.push(...r);});
+    const t0=Date.now(),n0=nav();const recs=[];const mo=new w.MutationObserver(r=>{recs.push(...r);});
     try{mo.observe(w.document.documentElement,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['class','style','hidden','open']});}catch(x){}
     const changed=()=>{recs.push(...mo.takeRecords());const first=new Map();
       for(const r of recs){if(r.type==='childList'){if(r.addedNodes.length||r.removedNodes.length)return true;continue;}
         const m=first.get(r.target)||{};if(!(r.attributeName in m))m[r.attributeName]=r.oldValue;first.set(r.target,m);}
       for(const [t,m] of first)for(const k in m)if(t.getAttribute(k)!==m[k])return true;return false;};
-    setTimeout(()=>{const mut=changed();mo.disconnect();if(mut||nav()!==n0||frameBg(f)||appLocked)return;/* preventDefault не в счёт: Разминка и Калькулятор гасят Esc, даже когда делать нечего */escBack('прил:'+f.dataset.id);},120);},true);} // capture: наблюдение начинается до обработчиков приложения
+    setTimeout(()=>{const mut=changed();mo.disconnect();if(mut||nav()!==n0||(w.__histAt||0)>=t0||frameBg(f)||appLocked)return;/* приложение само пошло по истории (history.back) — переход может ещё не завершиться *//* preventDefault не в счёт: Разминка и Калькулятор гасят Esc, даже когда делать нечего */escBack('прил:'+f.dataset.id);},120);},true);} // capture: наблюдение начинается до обработчиков приложения
 // Видимость приложения во вкладке: «на экране» только когда эта вкладка открыта и сам лаунчер на экране.
 // Скрытые вкладки не получают «visible» при возврате в лаунчер — иначе приложения с паролем (Учёт квартиры, Накопления)
 // запускали вход по отпечатку, хотя их не открывали. Событие придёт, когда вкладку действительно откроют.
